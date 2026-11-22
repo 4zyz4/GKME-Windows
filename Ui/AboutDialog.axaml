@@ -72,6 +72,8 @@
                             Margin="0,12,0,0">
                     <Button Classes="badge" Content="{DynamicResource About_BadgeGithub}"
                             Click="OnSourceClick" />
+                    <Button Classes="badge" Content="{DynamicResource About_BadgeWebsite}"
+                            Click="OnWebsiteClick" />
                     <Button Classes="badge accent" Content="{DynamicResource About_BadgeGpl}"
                             Click="OnLicenseClick" />
                 </StackPanel>

@@ -15,6 +15,7 @@ namespace GKME.Ui;
 public partial class AboutDialog : Window
 {
     private const string GkmeSourceUrl = "https://github.com/4zyz4/gkme";
+    private const string GkmeWebsiteUrl = "https://gkme.databk.top";
 
     private static readonly IBrush PrimaryText = new SolidColorBrush(Color.Parse("#E0E0E0"));
     private static readonly IBrush SecondaryText = new SolidColorBrush(Color.Parse("#9D9D9D"));
@@ -144,6 +145,8 @@ public partial class AboutDialog : Window
     }
 
     private void OnSourceClick(object? sender, RoutedEventArgs e) => OpenExternalUrl(GkmeSourceUrl);
+
+    private void OnWebsiteClick(object? sender, RoutedEventArgs e) => OpenExternalUrl(GkmeWebsiteUrl);
 
     private void OnLicenseClick(object? sender, RoutedEventArgs e)
     {
