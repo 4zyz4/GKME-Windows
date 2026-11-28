@@ -302,7 +302,7 @@ public partial class App : Application
 
     /// <summary>Rebuilds the advertised address from what the host is doing.</summary>
     private static WebAccessOptions Describe(StaticHost host) => new(
-        host.Running, host.Https, host.Port, host.CertificateNotAfter, host.Warnings);
+        host.Running, host.Https, host.Port, host.Warnings);
 
     /// <summary>Generates (or reuses) the certificate for the current LAN
     /// addresses. The host reports a load failure like any other start error.</summary>

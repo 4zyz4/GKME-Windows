@@ -167,11 +167,8 @@ internal static class Translations
         ["Web_TlsCertMissing"] = "Certificate file not found: {0}",
         ["Web_TlsLoadFailed"] = "The certificate could not be loaded: {0}",
         ["Web_TlsNoPrivateKey"] = "The certificate has no private key; export the PKCS#12 with the key included.",
-        ["Web_TlsExpired"] = "The certificate expired on {0}.",
-        ["Web_TlsExpiring"] = "The certificate expires on {0}; renew it soon.",
-        ["Web_HttpsToggle"] = "HTTPS (motion)",
-        ["Web_HttpNoMotionHint"] = "HTTP mode has no motion input (browser security restriction); enable HTTPS to use the gyroscope.",
-        ["Web_TlsSelfSignedActive"] = "HTTPS (self-signed) · certificate valid until {0}",
+        ["Web_HttpsToggle"] = "Enable HTTPS",
+        ["Web_HttpNoMotionHint"] = "Motion input is unavailable over HTTP; enable HTTPS to use it.",
         ["Web_TlsSelfSignedWarning"] = "Self-signed certificate: on the first visit choose Advanced → Proceed to 192.168.x.x (unsafe).",
     };
 
@@ -328,11 +325,8 @@ internal static class Translations
         ["Web_TlsCertMissing"] = "找不到证书文件：{0}",
         ["Web_TlsLoadFailed"] = "证书加载失败：{0}",
         ["Web_TlsNoPrivateKey"] = "证书不含私钥，请导出包含私钥的 PKCS#12。",
-        ["Web_TlsExpired"] = "证书已于 {0} 过期。",
-        ["Web_TlsExpiring"] = "证书将于 {0} 过期，请尽快续期。",
-        ["Web_HttpsToggle"] = "HTTPS（体感）",
-        ["Web_HttpNoMotionHint"] = "HTTP 模式不提供体感（浏览器安全限制）；开启 HTTPS 即可使用陀螺仪。",
-        ["Web_TlsSelfSignedActive"] = "HTTPS（自签名）· 证书有效期至 {0}",
+        ["Web_HttpsToggle"] = "开启 HTTPS",
+        ["Web_HttpNoMotionHint"] = "HTTP 模式无法使用体感，请启用 HTTPS。",
         ["Web_TlsSelfSignedWarning"] = "自签名证书：手机首次打开时请点「高级 → 继续访问 192.168.x.x（不安全）」。",
     };
 
@@ -489,11 +483,8 @@ internal static class Translations
         ["Web_TlsCertMissing"] = "找不到憑證檔案：{0}",
         ["Web_TlsLoadFailed"] = "憑證載入失敗：{0}",
         ["Web_TlsNoPrivateKey"] = "憑證不含私鑰，請匯出包含私鑰的 PKCS#12。",
-        ["Web_TlsExpired"] = "憑證已於 {0} 過期。",
-        ["Web_TlsExpiring"] = "憑證將於 {0} 過期，請盡快續期。",
-        ["Web_HttpsToggle"] = "HTTPS（體感）",
-        ["Web_HttpNoMotionHint"] = "HTTP 模式不提供體感（瀏覽器安全限制）；開啟 HTTPS 即可使用陀螺儀。",
-        ["Web_TlsSelfSignedActive"] = "HTTPS（自簽）· 憑證有效至 {0}",
+        ["Web_HttpsToggle"] = "開啟 HTTPS",
+        ["Web_HttpNoMotionHint"] = "HTTP 模式無法使用體感，請啟用 HTTPS。",
         ["Web_TlsSelfSignedWarning"] = "自簽憑證：手機首次開啟時請點「進階 → 繼續前往 192.168.x.x（不安全）」。",
     };
 
@@ -650,11 +641,8 @@ internal static class Translations
         ["Web_TlsCertMissing"] = "找不到憑證檔案：{0}",
         ["Web_TlsLoadFailed"] = "憑證載入失敗：{0}",
         ["Web_TlsNoPrivateKey"] = "憑證不含私鑰，請匯出包含私鑰的 PKCS#12。",
-        ["Web_TlsExpired"] = "憑證已於 {0} 過期。",
-        ["Web_TlsExpiring"] = "憑證將於 {0} 過期，請盡快續期。",
-        ["Web_HttpsToggle"] = "HTTPS（體感）",
-        ["Web_HttpNoMotionHint"] = "HTTP 模式不提供體感（瀏覽器安全限制）；開啟 HTTPS 即可使用陀螺儀。",
-        ["Web_TlsSelfSignedActive"] = "HTTPS（自簽）· 憑證有效至 {0}",
+        ["Web_HttpsToggle"] = "開啟 HTTPS",
+        ["Web_HttpNoMotionHint"] = "HTTP 模式無法使用體感，請啟用 HTTPS。",
         ["Web_TlsSelfSignedWarning"] = "自簽憑證：手機首次開啟時請點「進階 → 繼續前往 192.168.x.x（不安全）」。",
     };
 
@@ -811,11 +799,8 @@ internal static class Translations
         ["Web_TlsCertMissing"] = "Файл сертификата не найден: {0}",
         ["Web_TlsLoadFailed"] = "Не удалось загрузить сертификат: {0}",
         ["Web_TlsNoPrivateKey"] = "В сертификате нет закрытого ключа; экспортируйте PKCS#12 вместе с ключом.",
-        ["Web_TlsExpired"] = "Срок действия сертификата истёк {0}.",
-        ["Web_TlsExpiring"] = "Сертификат истекает {0}; продлите его.",
-        ["Web_HttpsToggle"] = "HTTPS (датчики)",
-        ["Web_HttpNoMotionHint"] = "В режиме HTTP датчики движения недоступны (ограничение браузера); включите HTTPS.",
-        ["Web_TlsSelfSignedActive"] = "HTTPS (самоподписанный) · сертификат действителен до {0}",
+        ["Web_HttpsToggle"] = "Включить HTTPS",
+        ["Web_HttpNoMotionHint"] = "В режиме HTTP датчики движения недоступны; включите HTTPS.",
         ["Web_TlsSelfSignedWarning"] = "Самоподписанный сертификат: при первом открытии выберите «Дополнительно → Перейти на 192.168.x.x (небезопасно)».",
     };
 
@@ -972,11 +957,8 @@ internal static class Translations
         ["Web_TlsCertMissing"] = "Fichier de certificat introuvable : {0}",
         ["Web_TlsLoadFailed"] = "Impossible de charger le certificat : {0}",
         ["Web_TlsNoPrivateKey"] = "Le certificat n'a pas de clé privée ; exportez le PKCS#12 avec la clé.",
-        ["Web_TlsExpired"] = "Le certificat a expiré le {0}.",
-        ["Web_TlsExpiring"] = "Le certificat expire le {0} ; renouvelez-le bientôt.",
-        ["Web_HttpsToggle"] = "HTTPS (mouvement)",
-        ["Web_HttpNoMotionHint"] = "Le mode HTTP ne fournit pas les capteurs de mouvement (restriction du navigateur) ; activez HTTPS pour le gyroscope.",
-        ["Web_TlsSelfSignedActive"] = "HTTPS (auto-signé) · certificat valide jusqu'au {0}",
+        ["Web_HttpsToggle"] = "Activer HTTPS",
+        ["Web_HttpNoMotionHint"] = "Les capteurs de mouvement nécessitent HTTPS.",
         ["Web_TlsSelfSignedWarning"] = "Certificat auto-signé : à la première ouverture, choisissez « Avancé → Continuer vers 192.168.x.x (non sécurisé) ».",
     };
 }

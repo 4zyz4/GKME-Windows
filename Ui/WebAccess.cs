@@ -16,7 +16,6 @@ public sealed record WebAccessOptions(
     bool Running,
     bool Https,
     int Port,
-    DateTime? CertificateNotAfter,
     IReadOnlyList<string> Warnings);
 
 /// <summary>
@@ -27,11 +26,10 @@ public sealed record WebAccessOptions(
 /// </summary>
 public sealed class WebAccess : INotifyPropertyChanged
 {
-    private WebAccessOptions _options = new(false, false, StaticHost.HttpPort, null, Array.Empty<string>());
+    private WebAccessOptions _options = new(false, false, StaticHost.HttpPort, Array.Empty<string>());
     private LanInterfaceInfo? _selected;
     private string _url = "";
     private string _host = "";
-    private string _status = "";
     private string _warning = "";
     private Bitmap? _qrCode;
 
@@ -69,13 +67,6 @@ public sealed class WebAccess : INotifyPropertyChanged
         private set { _host = value; OnPropertyChanged(); }
     }
 
-    /// <summary>Certificate state when HTTPS is on, e.g. "valid until …".</summary>
-    public string Status
-    {
-        get => _status;
-        private set { _status = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasStatus)); }
-    }
-
     /// <summary>Non-fatal certificate problems plus the self-signed hint.</summary>
     public string Warning
     {
@@ -91,7 +82,6 @@ public sealed class WebAccess : INotifyPropertyChanged
     }
 
     public bool HasUrl => !string.IsNullOrEmpty(_url);
-    public bool HasStatus => !string.IsNullOrEmpty(_status);
     public bool HasWarning => !string.IsNullOrEmpty(_warning);
 
     /// <summary>True when the controller is served over TLS.</summary>
@@ -154,14 +144,10 @@ public sealed class WebAccess : INotifyPropertyChanged
                 Localizer.Instance.Get("Web_TlsSelfSignedWarning"),
             };
             Warning = string.Join("\n", warnings);
-            Status = _options.CertificateNotAfter is { } until
-                ? Localizer.Instance.Format("Web_TlsSelfSignedActive", until.ToString("yyyy-MM-dd"))
-                : "";
         }
         else
         {
             Warning = "";
-            Status = "";
         }
     }
 
@@ -170,7 +156,6 @@ public sealed class WebAccess : INotifyPropertyChanged
         Url = "";
         Host = "";
         QrCode = null;
-        Status = "";
         Warning = "";
     }
 

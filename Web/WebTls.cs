@@ -22,9 +22,8 @@ public sealed record WebCertificate(X509Certificate2 Leaf, X509Certificate2Colle
 
 /// <summary>Loading and sanity-checking the certificate.
 ///
-/// <para>Everything here is deliberately non-fatal: a certificate that expired
-/// last week still lets the phone connect after a warning page, so the host
-/// keeps starting and the UI explains what to fix instead of going dark.</para></summary>
+/// <para>Everything here is deliberately non-fatal: the host keeps starting
+/// with an imperfect certificate instead of going dark.</para></summary>
 public static class WebTls
 {
     /// <summary>Reads a PKCS#12 file. Uses the .NET 9+ loader rather than the
@@ -83,20 +82,14 @@ public static class WebTls
     }
 
     /// <summary>Localized, non-fatal certificate problems. An empty list means
-    /// the certificate is usable. The certificate is generated locally, so
-    /// expiry is the only warning that can realistically appear.</summary>
+    /// the certificate is usable. The certificate is generated locally, so the
+    /// only thing worth reporting is a missing private key.</summary>
     public static List<string> Describe(X509Certificate2 certificate)
     {
         var problems = new List<string>();
-        var notAfter = certificate.NotAfter.ToLocalTime();
-        var now = DateTime.Now;
 
         if (!certificate.HasPrivateKey)
             problems.Add(Localizer.Instance.Get("Web_TlsNoPrivateKey"));
-        else if (notAfter <= now)
-            problems.Add(Localizer.Instance.Format("Web_TlsExpired", notAfter.ToString("yyyy-MM-dd")));
-        else if (notAfter <= now.AddDays(14))
-            problems.Add(Localizer.Instance.Format("Web_TlsExpiring", notAfter.ToString("yyyy-MM-dd")));
 
         return problems;
     }

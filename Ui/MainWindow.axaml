@@ -179,6 +179,10 @@
                                    TextWrapping="Wrap" Margin="0,6,0,0"
                                    IsVisible="{Binding IsWebHttp}" />
 
+                        <TextBlock Text="{Binding WebWarning}" FontSize="11" Foreground="#E0A030"
+                                   TextWrapping="Wrap" Margin="0,6,0,0"
+                                   IsVisible="{Binding HasWebWarning}" />
+
                         <TextBlock Text="{DynamicResource SelectInterface}" FontSize="11" Foreground="#9D9D9D" Margin="0,8,0,2"
                                    IsVisible="{Binding HasWebUrl}" />
                         <ComboBox Width="240" Height="28" FontSize="12" VerticalContentAlignment="Center"
@@ -195,12 +199,6 @@
                         </ComboBox>
 
                         <TextBlock Text="{Binding WebHost}" FontSize="13" FontFamily="Consolas" Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding WebStatus}" FontSize="11" Foreground="#9D9D9D"
-                                   TextWrapping="Wrap" Margin="0,4,0,0"
-                                   IsVisible="{Binding HasWebStatus}" />
-                        <TextBlock Text="{Binding WebWarning}" FontSize="11" Foreground="#E0A030"
-                                   TextWrapping="Wrap" Margin="0,2,0,0"
-                                   IsVisible="{Binding HasWebWarning}" />
                         <TextBlock Text="{Binding WebError}" FontSize="11" Foreground="#E0553A"
                                    TextWrapping="Wrap" Margin="0,4,0,0"
                                    IsVisible="{Binding HasWebError}" />

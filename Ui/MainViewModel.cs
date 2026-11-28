@@ -64,12 +64,6 @@ public class MainViewModel : INotifyPropertyChanged
                     OnPropertyChanged(nameof(HasWebUrl));
                     OnPropertyChanged(nameof(HasWebCard));
                     break;
-                case nameof(WebAccess.Status):
-                    OnPropertyChanged(nameof(WebStatus));
-                    break;
-                case nameof(WebAccess.HasStatus):
-                    OnPropertyChanged(nameof(HasWebStatus));
-                    break;
                 case nameof(WebAccess.Warning):
                     OnPropertyChanged(nameof(WebWarning));
                     break;
@@ -147,10 +141,6 @@ public class MainViewModel : INotifyPropertyChanged
 
     /// <summary>True while the page is served over plain HTTP.</summary>
     public bool IsWebHttp => _web.IsHttp;
-
-    /// <summary>Certificate state (valid until …) when HTTPS is on.</summary>
-    public string WebStatus => _web.Status;
-    public bool HasWebStatus => _web.HasStatus;
 
     /// <summary>Self-signed hint and any certificate warnings.</summary>
     public string WebWarning => _web.Warning;

@@ -78,10 +78,7 @@ public sealed class StaticHost : IDisposable
     /// <summary>True once a certificate is loaded and TLS is served.</summary>
     public bool Https => _ssl != null;
 
-    /// <summary>Expiry of the loaded certificate, for the UI.</summary>
-    public DateTime? CertificateNotAfter { get; private set; }
-
-    /// <summary>Localized, non-fatal certificate problems (expiring, wrong host).</summary>
+    /// <summary>Localized, non-fatal certificate problems (a missing key).</summary>
     public IReadOnlyList<string> Warnings
     {
         get { lock (_warnings) return _warnings.ToArray(); }
@@ -157,7 +154,6 @@ public sealed class StaticHost : IDisposable
             }
 
             _ssl = WebTls.ServerOptions(material);
-            CertificateNotAfter = material.Leaf.NotAfter.ToLocalTime();
             _certificateStampUtc = File.GetLastWriteTimeUtc(tls.CertificatePath);
             SetWarnings(WebTls.Describe(material.Leaf));
             foreach (var warning in Warnings)
@@ -195,7 +191,6 @@ public sealed class StaticHost : IDisposable
             // disposed on purpose: renewals are rare and a live handshake may
             // still hold the key.
             _ssl = WebTls.ServerOptions(certificate);
-            CertificateNotAfter = certificate.Leaf.NotAfter.ToLocalTime();
             _certificateStampUtc = stamp;
             SetWarnings(WebTls.Describe(certificate.Leaf));
             Log.Info($"web TLS certificate reloaded (expires {certificate.Leaf.NotAfter:u})");
