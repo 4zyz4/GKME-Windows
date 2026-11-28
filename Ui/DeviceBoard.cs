@@ -144,6 +144,17 @@ public sealed class DeviceBoard
 
         if (_sessionMap.TryGetValue(ep.Endpoint, out var session))
         {
+            // A SelectionChanged fired by a card refresh can re-select the mode
+            // the session already runs. Recreating identical controllers is
+            // pure churn (and briefly re-enumerates every device), so keep the
+            // live set. Still create when the session has no controller yet.
+            if (session.Mode == mode && session.Controller != null)
+            {
+                card.Mode = mode;
+                _modeStore.Set(card.DeviceId, mode);
+                return;
+            }
+
             ControllerMode actualMode = await session.SetControllerModeAsync(mode);
             card.Mode = actualMode;
             _modeStore.Set(card.DeviceId, actualMode);
