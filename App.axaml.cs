@@ -162,6 +162,29 @@ public partial class App : Application
         window.Closed += OnMainWindowClosed;
 
         SetupTrayIcon();
+        _ = RunStartupUpdateCheckAsync();
+    }
+
+    /// <summary>Lets device discovery and the web server settle, then checks
+    /// for a new release in the background. The three-day throttle lives in
+    /// <see cref="UpdateChecker"/>; failures stay silent here.</summary>
+    private async Task RunStartupUpdateCheckAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            var owner = _mainWindow;
+            if (owner == null) return;
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (owner.IsVisible) _ = UpdateFlow.RunStartupCheckAsync(owner);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"startup update check failed: {ex.Message}");
+        }
     }
 
     /// <summary>Window/taskbar icon. Windows uses the multi-resolution .ico,

@@ -9,6 +9,7 @@ namespace GKME;
     AllowTrailingCommas = true)]
 [JsonSerializable(typeof(Dictionary<string, int>))]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(UpdateState))]
 public partial class AppJsonContext : JsonSerializerContext
 {
 }

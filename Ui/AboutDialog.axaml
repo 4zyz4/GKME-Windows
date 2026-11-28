@@ -74,6 +74,9 @@
                             Click="OnSourceClick" />
                     <Button Classes="badge" Content="{DynamicResource About_BadgeWebsite}"
                             Click="OnWebsiteClick" />
+                    <Button x:Name="CheckUpdateButton" Classes="badge"
+                            Content="{DynamicResource About_CheckUpdate}"
+                            Click="OnCheckUpdateClick" />
                     <Button Classes="badge accent" Content="{DynamicResource About_BadgeGpl}"
                             Click="OnLicenseClick" />
                 </StackPanel>

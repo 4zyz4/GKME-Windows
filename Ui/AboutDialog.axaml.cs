@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -15,11 +14,12 @@ namespace GKME.Ui;
 public partial class AboutDialog : Window
 {
     private const string GkmeSourceUrl = "https://github.com/4zyz4/gkme";
-    private const string GkmeWebsiteUrl = "https://gkme.databk.top";
 
     private static readonly IBrush PrimaryText = new SolidColorBrush(Color.Parse("#E0E0E0"));
     private static readonly IBrush SecondaryText = new SolidColorBrush(Color.Parse("#9D9D9D"));
     private static readonly IBrush DividerBrush = new SolidColorBrush(Color.Parse("#3E3E3E"));
+
+    private bool _checkingUpdate;
 
     /// <summary>关于页展示的一条开源项目。项目名保持英文原名，
     /// 用途来自本地化键，点击后打开对应网址。</summary>
@@ -41,6 +41,7 @@ public partial class AboutDialog : Window
         new("SDL3 / HIDAPI", "About_ProjectSdl3Desc", "https://libsdl.org/"),
         new("Dagger Hilt", "About_ProjectHiltDesc", "https://dagger.dev/hilt/"),
         new("Shizuku", "About_ProjectShizukuDesc", "https://shizuku.rikka.app/"),
+        new("BouncyCastle", "About_ProjectBouncyCastleDesc", "https://www.bouncycastle.org/"),
     };
 
     public AboutDialog()
@@ -57,6 +58,8 @@ public partial class AboutDialog : Window
     {
         UpdateDynamicText();
         BuildProjectLists();
+        if (_checkingUpdate)
+            CheckUpdateButton.Content = Localizer.Instance.Get("Update_Checking");
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -146,7 +149,8 @@ public partial class AboutDialog : Window
 
     private void OnSourceClick(object? sender, RoutedEventArgs e) => OpenExternalUrl(GkmeSourceUrl);
 
-    private void OnWebsiteClick(object? sender, RoutedEventArgs e) => OpenExternalUrl(GkmeWebsiteUrl);
+    private void OnWebsiteClick(object? sender, RoutedEventArgs e) =>
+        OpenExternalUrl(UpdateChecker.OfficialWebsiteUrl);
 
     private void OnLicenseClick(object? sender, RoutedEventArgs e)
     {
@@ -158,60 +162,57 @@ public partial class AboutDialog : Window
         _ = new SponsorDialog().ShowDialog(this);
     }
 
-    /// <summary>打开外部链接；没有可用浏览器时给出提示，而不是崩溃。</summary>
-    private void OpenExternalUrl(string url)
+    /// <summary>Manual check from the About page: it ignores the three-day
+    /// throttle and always reports a result, including "up to date" and
+    /// network failures.</summary>
+    private async void OnCheckUpdateClick(object? sender, RoutedEventArgs e)
     {
+        if (_checkingUpdate) return;
+
+        _checkingUpdate = true;
+        CheckUpdateButton.IsEnabled = false;
+        CheckUpdateButton.Content = Localizer.Instance.Get("Update_Checking");
         try
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            var result = await UpdateChecker.CheckAsync(UpdateFlow.CurrentVersion);
+            switch (result.Status)
+            {
+                case UpdateCheckStatus.Available when result.Version != null:
+                    await UpdateFlow.PresentAvailableAsync(this, result.Version);
+                    break;
+                case UpdateCheckStatus.UpToDate:
+                    await MessageWindow.ShowAsync(
+                        this,
+                        Localizer.Instance.Get("About_CheckUpdate"),
+                        Localizer.Instance.Get("Update_UpToDate"));
+                    break;
+                default:
+                    await MessageWindow.ShowAsync(
+                        this,
+                        Localizer.Instance.Get("About_CheckUpdate"),
+                        Localizer.Instance.Get("Update_CheckFailed"));
+                    break;
+            }
         }
         catch (Exception ex)
         {
-            Log.Warn($"about: could not open {url}: {ex.Message}");
-            _ = ShowMessageAsync(Localizer.Instance.Get("About_UnableToOpenLink"));
+            Log.Error("about: update check failed", ex);
+        }
+        finally
+        {
+            _checkingUpdate = false;
+            CheckUpdateButton.Content = Localizer.Instance.Get("About_CheckUpdate");
+            CheckUpdateButton.IsEnabled = true;
         }
     }
 
-    private async Task ShowMessageAsync(string message)
+    /// <summary>打开外部链接；没有可用浏览器时给出提示，而不是崩溃。</summary>
+    private void OpenExternalUrl(string url)
     {
-        var closeButton = new Button
-        {
-            Content = Localizer.Instance.Get("Close"),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Padding = new Thickness(16, 6, 16, 6),
-            Background = new SolidColorBrush(Color.Parse("#3A3A3A")),
-            Foreground = PrimaryText,
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(4),
-        };
-
-        var dialog = new Window
-        {
-            Title = Localizer.Instance.Get("About_Title"),
-            Width = 360,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#1E1E1E")),
-            Content = new StackPanel
-            {
-                Margin = new Thickness(24),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = message,
-                        FontSize = 13,
-                        Foreground = PrimaryText,
-                        TextWrapping = TextWrapping.Wrap,
-                    },
-                    closeButton,
-                },
-            },
-        };
-
-        closeButton.Click += (_, _) => dialog.Close();
-        await dialog.ShowDialog(this);
+        if (ExternalLink.TryOpen(url)) return;
+        _ = MessageWindow.ShowAsync(
+            this,
+            Localizer.Instance.Get("About_Title"),
+            Localizer.Instance.Get("About_UnableToOpenLink"));
     }
 }
