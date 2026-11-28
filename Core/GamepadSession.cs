@@ -53,6 +53,16 @@ public class GamepadSession : IDisposable
     private bool _kbMouseFailed;
     private DateTime _kbMouseRetryAfterUtc;
 
+    // Virtual Windows Precision Touchpad (separate USB/IP digitizer device).
+    // Created with the session so Windows enumerates it before the user
+    // enables the phone's precision-touchpad mode.
+    private readonly object _touchpadLock = new();
+    private VirtualPrecisionTouchpad? _touchpad;
+    private bool _touchpadCreating;
+    private bool _touchpadFailed;
+    private DateTime _touchpadRetryAfterUtc;
+    private GamepadInput? _pendingTouchpadInput;
+
     public DiscoveredDevice Device { get; }
     public ControllerMode Mode { get; private set; }
     private volatile object? _controller;
@@ -165,6 +175,7 @@ public class GamepadSession : IDisposable
                 {
                     _persona.WriteInput(input, _personaHost);
                     SubmitMouseAndTouchpad(input);
+                    SubmitPrecisionTouchpad(input);
                 }
                 catch { }
 
@@ -297,6 +308,7 @@ public class GamepadSession : IDisposable
         // (rather than lazily on the first mouse/keyboard frame), so the USB/IP
         // devices are attached and ready before the user interacts.
         _ = EnsureKeyboardMouse();
+        _ = EnsurePrecisionTouchpad();
 
         if (!_readyFired)
         {
@@ -586,6 +598,116 @@ public class GamepadSession : IDisposable
         }
     }
 
+    /// <summary>Forwards a frame's precision-touchpad contacts to the virtual
+    /// Windows Precision Touchpad. The message is present only while the phone
+    /// reports that input source; an empty list lifts every contact.</summary>
+    private void SubmitPrecisionTouchpad(GamepadInput input)
+    {
+        if (input.PrecisionTouchpad == null) return;
+
+        var touchpad = _touchpad;
+        if (touchpad == null)
+        {
+            // Remember the latest frame so a device that is still being
+            // attached does not miss the contact that created it.
+            lock (_touchpadLock) _pendingTouchpadInput = input;
+            touchpad = EnsurePrecisionTouchpad();
+            if (touchpad == null) return;
+        }
+
+        touchpad.Submit(input.PrecisionTouchpad);
+    }
+
+    /// <summary>Creates the virtual precision touchpad. Like the keyboard/mouse
+    /// it is created up front when the session connects; the create runs in the
+    /// background because a USB/IP attach is slow. Returns the live device or
+    /// null while the create is in flight (or after it failed).</summary>
+    private VirtualPrecisionTouchpad? EnsurePrecisionTouchpad()
+    {
+        if (!_hidMaestroAvailable) return null;
+
+        lock (_touchpadLock)
+        {
+            if (_touchpad != null) return _touchpad;
+            if (_touchpadCreating || _disposed) return null;
+            if (_touchpadFailed)
+            {
+                if (DateTime.UtcNow < _touchpadRetryAfterUtc) return null;
+                _touchpadFailed = false;
+            }
+            _touchpadCreating = true;
+        }
+
+        Log.Info("creating virtual precision touchpad");
+
+        _ = Task.Run(() =>
+        {
+            VirtualPrecisionTouchpad created;
+            try
+            {
+                created = new VirtualPrecisionTouchpad(_gkContext);
+            }
+            catch (UsbipRebootRequiredException ex)
+            {
+                Log.Warn($"create virtual precision touchpad needs a reboot: {ex.Message}");
+                MarkPrecisionTouchpadFailed();
+                try { OnRebootRequired?.Invoke(this); } catch { }
+                return;
+            }
+            catch (UsbipInstallRequiredException ex)
+            {
+                Log.Warn($"create virtual precision touchpad skipped: USB/IP transport not ready: {ex.Message}");
+                MarkPrecisionTouchpadFailed();
+                try { OnUsbipInstallRequired?.Invoke(this); } catch { }
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("create virtual precision touchpad failed", ex);
+                MarkPrecisionTouchpadFailed();
+                return;
+            }
+
+            GamepadInput? pending = null;
+            bool orphaned;
+            lock (_touchpadLock)
+            {
+                orphaned = _disposed || _touchpad != null;
+                if (!orphaned)
+                {
+                    _touchpad = created;
+                    pending = _pendingTouchpadInput;
+                    _pendingTouchpadInput = null;
+                }
+                _touchpadCreating = false;
+            }
+            if (orphaned)
+            {
+                created.Dispose();
+                return;
+            }
+
+            Log.Info("virtual precision touchpad attached");
+            if (pending != null)
+            {
+                try { created.Submit(pending.PrecisionTouchpad); } catch { }
+            }
+        });
+
+        return null;
+    }
+
+    private void MarkPrecisionTouchpadFailed()
+    {
+        lock (_touchpadLock)
+        {
+            _touchpadCreating = false;
+            _touchpadFailed = true;
+            _pendingTouchpadInput = null;
+            _touchpadRetryAfterUtc = DateTime.UtcNow.AddSeconds(10);
+        }
+    }
+
     public async Task<ControllerMode> SetControllerModeAsync(ControllerMode mode)
     {
         if (_disposed || _switchingMode) return Mode;
@@ -700,6 +822,13 @@ public class GamepadSession : IDisposable
             kbMouse = _kbMouse;
             _kbMouse = null;
         }
+        VirtualPrecisionTouchpad? touchpad;
+        lock (_touchpadLock)
+        {
+            touchpad = _touchpad;
+            _touchpad = null;
+            _pendingTouchpadInput = null;
+        }
         _downlink.ResetAudio();
         _downlink.ClearTriggerEffects();
 
@@ -755,6 +884,19 @@ public class GamepadSession : IDisposable
                     try { await priorCleanup; } catch { }
                 }
                 try { kbMouse.Dispose(); } catch { }
+            });
+        }
+
+        if (touchpad != null)
+        {
+            var priorCleanup = _cleanupTask;
+            _cleanupTask = Task.Run(async () =>
+            {
+                if (priorCleanup != null)
+                {
+                    try { await priorCleanup; } catch { }
+                }
+                try { touchpad.Dispose(); } catch { }
             });
         }
 
@@ -858,6 +1000,10 @@ public class GamepadSession : IDisposable
         VirtualKeyboardMouse? kbMouse;
         lock (_kbMouseLock) kbMouse = _kbMouse;
         try { kbMouse?.ReleaseAll(); } catch { }
+
+        VirtualPrecisionTouchpad? touchpad;
+        lock (_touchpadLock) touchpad = _touchpad;
+        try { touchpad?.ReleaseAll(); } catch { }
     }
 
     private static void DestroyControllerForMode(object? ctrl)
