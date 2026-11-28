@@ -203,7 +203,12 @@ public sealed class DeviceBoard
         var existed = Cards.Any(c => c.DeviceId == identity.DeviceId && c.FindEndpoint(identity.EndpointId) != null);
         AddOrUpdateCard(device);
         if (!existed)
+        {
             Report("Status_DeviceFound", identity.EndpointLabel);
+            // Card count drives the empty-state hint, which only listens to
+            // this signal (not to the collection itself).
+            RaiseChanged();
+        }
     }
 
     public void OnDeviceLost(DiscoveredDevice device)
@@ -221,7 +226,11 @@ public sealed class DeviceBoard
 
         card.RemoveEndpoint(ep);
         if (card.Endpoints.Count == 0)
+        {
             Cards.Remove(card);
+            // Last card gone: bring the empty-state hint back.
+            RaiseChanged();
+        }
     }
 
     public void OnDeviceInfoUpdated(DiscoveredDevice device)

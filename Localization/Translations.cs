@@ -44,6 +44,11 @@ internal static class Translations
         ["Disconnect"] = "Disconnect",
         ["AvailableConnections"] = "{0} connection(s) available",
 
+        ["Empty_Intro"] = "Start GKME on your phone and start the service, then connect in any of these ways:",
+        ["Empty_Wifi"] = "Wi-Fi: join the phone and this PC to the same network — GKME finds it automatically, or type its IP above.",
+        ["Empty_Usb"] = "USB: connect the phone with a data cable, enable USB debugging and allow the authorization prompt.",
+        ["Empty_Web"] = "Web controller: open the address above in your phone browser, or scan the QR code with your camera app.",
+
         ["Status_Available"] = "Available",
         ["Status_Connected"] = "Connected",
         ["Status_Attempting"] = "Connecting...",
@@ -190,6 +195,11 @@ internal static class Translations
         ["Connecting"] = "连接中...",
         ["Disconnect"] = "断开",
         ["AvailableConnections"] = "{0} 个可用连接",
+
+        ["Empty_Intro"] = "在手机上打开 GKME 并启动服务，然后任选一种方式连接：",
+        ["Empty_Wifi"] = "WiFi：手机与电脑连接同一个局域网，GKME 会自动发现设备；也可以在上方输入手机 IP 手动连接。",
+        ["Empty_Usb"] = "USB：用数据线连接手机，开启 USB 调试并允许授权提示。",
+        ["Empty_Web"] = "网页手柄：用手机浏览器打开上方地址，或用系统相机扫描上方二维码。",
 
         ["Status_Available"] = "可连接",
         ["Status_Connected"] = "已连接",
@@ -338,6 +348,11 @@ internal static class Translations
         ["Disconnect"] = "中斷連線",
         ["AvailableConnections"] = "有 {0} 個可用連線",
 
+        ["Empty_Intro"] = "在手機上開啟 GKME 並啟動服務，然後任選一種方式連線：",
+        ["Empty_Wifi"] = "WiFi：手機與電腦連接同一個區域網絡，GKME 會自動發現裝置；也可以在上方輸入手機 IP 手動連線。",
+        ["Empty_Usb"] = "USB：用數據線連接手機，開啟 USB 偵錯並允許授權提示。",
+        ["Empty_Web"] = "網頁手掣：用手機瀏覽器開啟上方位址，或用系統相機掃描上方二維碼。",
+
         ["Status_Available"] = "可連線",
         ["Status_Connected"] = "已連線",
         ["Status_Attempting"] = "嘗試連線",
@@ -484,6 +499,11 @@ internal static class Translations
         ["Connecting"] = "連線中...",
         ["Disconnect"] = "中斷連線",
         ["AvailableConnections"] = "有 {0} 個可用連線",
+
+        ["Empty_Intro"] = "在手機上開啟 GKME 並啟動服務，然後任選一種方式連線：",
+        ["Empty_Wifi"] = "WiFi：手機與電腦連接同一個區域網路，GKME 會自動發現裝置；也可以在上方輸入手機 IP 手動連線。",
+        ["Empty_Usb"] = "USB：用傳輸線連接手機，開啟 USB 偵錯並允許授權提示。",
+        ["Empty_Web"] = "網頁手把：用手機瀏覽器開啟上方網址，或用系統相機掃描上方 QR Code。",
 
         ["Status_Available"] = "可連線",
         ["Status_Connected"] = "已連線",
@@ -632,6 +652,11 @@ internal static class Translations
         ["Disconnect"] = "Отключить",
         ["AvailableConnections"] = "Доступно подключений: {0}",
 
+        ["Empty_Intro"] = "Запустите GKME на телефоне и включите службу, затем подключитесь любым способом:",
+        ["Empty_Wifi"] = "Wi-Fi: подключите телефон и компьютер к одной сети — GKME найдёт устройство автоматически, или введите его IP выше.",
+        ["Empty_Usb"] = "USB: подключите телефон кабелем, включите отладку по USB и разрешите запрос авторизации.",
+        ["Empty_Web"] = "Веб-контроллер: откройте адрес выше в браузере телефона или отсканируйте QR-код камерой.",
+
         ["Status_Available"] = "Доступно",
         ["Status_Connected"] = "Подключено",
         ["Status_Attempting"] = "Подключение...",
@@ -778,6 +803,11 @@ internal static class Translations
         ["Connecting"] = "Connexion...",
         ["Disconnect"] = "Déconnecter",
         ["AvailableConnections"] = "{0} connexion(s) disponible(s)",
+
+        ["Empty_Intro"] = "Lancez GKME sur votre téléphone et démarrez le service, puis connectez-le de l'une de ces façons :",
+        ["Empty_Wifi"] = "Wi-Fi : connectez le téléphone et le PC au même réseau — GKME le détecte automatiquement, ou saisissez son IP ci-dessus.",
+        ["Empty_Usb"] = "USB : branchez un câble de données, activez le débogage USB et autorisez la demande.",
+        ["Empty_Web"] = "Manette web : ouvrez l'adresse ci-dessus dans le navigateur du téléphone, ou scannez le QR code avec l'appareil photo.",
 
         ["Status_Available"] = "Disponible",
         ["Status_Connected"] = "Connecté",

@@ -39,7 +39,11 @@ public class MainViewModel : INotifyPropertyChanged
     {
         _network = network;
         _board = new DeviceBoard(network, new DeviceModeStore());
-        _board.Changed += () => OnPropertyChanged(nameof(HasActiveSession));
+        _board.Changed += () =>
+        {
+            OnPropertyChanged(nameof(HasActiveSession));
+            OnPropertyChanged(nameof(HasNoDevices));
+        };
         _board.Status += SetStatus;
         _web.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName switch
         {
@@ -79,6 +83,10 @@ public class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<DeviceCardViewModel> DeviceCards => _board.Cards;
     public ObservableCollection<GamepadSession> Sessions => _board.Sessions;
     public bool HasActiveSession => _board.HasActiveSession;
+
+    /// <summary>True while no card is on the board: the empty state explains
+    /// every way to get a phone connected.</summary>
+    public bool HasNoDevices => _board.Cards.Count == 0;
 
     // ----- web entry bindings ---------------------------------------------
 

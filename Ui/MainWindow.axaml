@@ -188,6 +188,26 @@
                 </Grid>
             </Border>
 
+            <!-- Empty state: no device has been discovered yet, so explain
+                 every way to get one connected instead of showing a blank list.
+                 Rendered straight on the background — no card, one typeface/size. -->
+            <Grid MinHeight="210" IsVisible="{Binding HasNoDevices}">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                            MaxWidth="440" Spacing="8">
+                    <TextBlock Text="{DynamicResource Empty_Intro}"
+                               FontSize="13" Foreground="#C8C8C8"
+                               TextWrapping="Wrap" TextAlignment="Center" />
+                    <StackPanel Spacing="7" Margin="0,6,0,0">
+                        <TextBlock Text="{DynamicResource Empty_Wifi}"
+                                   FontSize="13" Foreground="#C8C8C8" TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource Empty_Usb}"
+                                   FontSize="13" Foreground="#C8C8C8" TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource Empty_Web}"
+                                   FontSize="13" Foreground="#C8C8C8" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+
             <!-- Device card list -->
             <ItemsControl ItemsSource="{Binding DeviceCards}">
                 <ItemsControl.ItemTemplate>
