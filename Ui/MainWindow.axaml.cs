@@ -359,39 +359,13 @@ public partial class MainWindow : Window
     private void OnWebHttpsToggleClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not CheckBox box) return;
-        var enabled = box.IsChecked == true;
 
         var settings = new SettingsStore().Load();
-        settings.WebHttps.Enabled = enabled;
-        // Keep a working custom certificate; fall back to the zero-setup mode
-        // when none was ever configured.
-        if (enabled && !settings.WebHttps.UseSelfSigned
-            && (string.IsNullOrWhiteSpace(settings.WebHttps.HostName)
-                || string.IsNullOrWhiteSpace(settings.WebHttps.CertificatePath)))
-        {
-            settings.WebHttps.UseSelfSigned = true;
-        }
+        settings.WebHttps.Enabled = box.IsChecked == true;
         new SettingsStore().Save(settings);
 
         // On failure the view model re-reads the actual state, so the binding
         // puts the checkbox back where it was.
-        _ = (Application.Current as App)?.RestartWebServer();
-    }
-
-    /// <summary>Opens the HTTPS settings and restarts the web host when the
-    /// user saves; a host that refuses to start keeps the dialog open with the
-    /// reason instead of silently leaving the controller unreachable.</summary>
-    private void OnWebHttpsClick(object? sender, RoutedEventArgs e)
-    {
-        var dialog = new WebHttpsDialog(new SettingsStore().Load().WebHttps);
-        dialog.Apply += next =>
-        {
-            var settings = new SettingsStore().Load();
-            settings.WebHttps = next;
-            new SettingsStore().Save(settings);
-
-            return (Application.Current as App)?.RestartWebServer();
-        };
-        _ = dialog.ShowDialog(this);
+        (Application.Current as App)?.RestartWebServer();
     }
 }

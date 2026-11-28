@@ -80,12 +80,6 @@
     <!-- About page: sponsor QR image and the GPLv3 text shown by the badge. -->
     <AvaloniaResource Include="Assets\reward.png" />
     <AvaloniaResource Include="Assets\GPL-3.0.txt" />
-    <!-- Helper scripts (DuckDNS + win-acme) ship next to the app so the
-         documented HTTPS setup works from the installed copy as well. -->
-    <Content Include="scripts\**\*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
     <!-- CJK fallback for Linux only: Windows always ships a CJK system font. -->
     <AvaloniaResource Include="Assets\Fonts\wqy-microhei.ttf" Condition="'$(GkmeIsWindows)' != 'true'" />
     <Content Include="icon.ico">

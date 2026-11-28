@@ -78,9 +78,6 @@ public sealed class StaticHost : IDisposable
     /// <summary>True once a certificate is loaded and TLS is served.</summary>
     public bool Https => _ssl != null;
 
-    /// <summary>Host name on the certificate; also the host of the advertised URL.</summary>
-    public string? TlsHost => _tls?.HostName;
-
     /// <summary>Expiry of the loaded certificate, for the UI.</summary>
     public DateTime? CertificateNotAfter { get; private set; }
 
@@ -131,7 +128,7 @@ public sealed class StaticHost : IDisposable
             OnStarted?.Invoke(PrimaryUrl());
     }
 
-    public string PrimaryUrl() => BuildUrl(TlsHost is { Length: > 0 } host ? host : GetPrimaryLanAddress());
+    public string PrimaryUrl() => BuildUrl(GetPrimaryLanAddress());
 
     /// <summary>Builds the controller URL for a specific interface address, or
     /// for the certificate's host name when TLS is on.</summary>
@@ -144,16 +141,6 @@ public sealed class StaticHost : IDisposable
     private bool LoadCertificate()
     {
         var tls = _tls!;
-        if (tls.HostName is not null && string.IsNullOrWhiteSpace(tls.HostName))
-        {
-            LastError = Localizer.Instance.Get("Web_TlsHostRequired");
-            return false;
-        }
-        if (string.IsNullOrWhiteSpace(tls.CertificatePath))
-        {
-            LastError = Localizer.Instance.Get("Web_TlsCertPathRequired");
-            return false;
-        }
         if (!File.Exists(tls.CertificatePath))
         {
             LastError = Localizer.Instance.Format("Web_TlsCertMissing", tls.CertificatePath);
@@ -172,7 +159,7 @@ public sealed class StaticHost : IDisposable
             _ssl = WebTls.ServerOptions(material);
             CertificateNotAfter = material.Leaf.NotAfter.ToLocalTime();
             _certificateStampUtc = File.GetLastWriteTimeUtc(tls.CertificatePath);
-            SetWarnings(WebTls.Describe(material.Leaf, tls.HostName ?? ""));
+            SetWarnings(WebTls.Describe(material.Leaf));
             foreach (var warning in Warnings)
                 Log.Warn($"web TLS: {warning}");
             return true;
@@ -210,7 +197,7 @@ public sealed class StaticHost : IDisposable
             _ssl = WebTls.ServerOptions(certificate);
             CertificateNotAfter = certificate.Leaf.NotAfter.ToLocalTime();
             _certificateStampUtc = stamp;
-            SetWarnings(WebTls.Describe(certificate.Leaf, _tls.HostName ?? ""));
+            SetWarnings(WebTls.Describe(certificate.Leaf));
             Log.Info($"web TLS certificate reloaded (expires {certificate.Leaf.NotAfter:u})");
         }
         catch (Exception ex)

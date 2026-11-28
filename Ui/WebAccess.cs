@@ -2,24 +2,19 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Net.Sockets;
 using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 using GKME.Core;
 using GKME.Localization;
 using GKME.Web;
 
 namespace GKME.Ui;
 
-/// <summary>How the embedded web controller is reachable right now: the
-/// certificate's host name when TLS is on, or the picked LAN interface when it
-/// is not. Warnings are already localized.</summary>
+/// <summary>How the embedded web controller is reachable right now. Warnings are
+/// already localized.</summary>
 public sealed record WebAccessOptions(
     bool Running,
     bool Https,
-    string? TlsHost,
     int Port,
     DateTime? CertificateNotAfter,
     IReadOnlyList<string> Warnings);
@@ -32,18 +27,17 @@ public sealed record WebAccessOptions(
 /// </summary>
 public sealed class WebAccess : INotifyPropertyChanged
 {
-    private WebAccessOptions _options = new(false, false, null, StaticHost.HttpPort, null, Array.Empty<string>());
+    private WebAccessOptions _options = new(false, false, StaticHost.HttpPort, null, Array.Empty<string>());
     private LanInterfaceInfo? _selected;
     private string _url = "";
     private string _host = "";
     private string _status = "";
-    private string _hint = "";
     private string _warning = "";
     private Bitmap? _qrCode;
 
     public ObservableCollection<LanInterfaceInfo> Interfaces { get; } = new();
 
-    /// <summary>Selected interface; drives the advertised HTTP URL and QR code.</summary>
+    /// <summary>Selected interface; drives the advertised URL and QR code.</summary>
     public LanInterfaceInfo? Selected
     {
         get => _selected;
@@ -82,14 +76,7 @@ public sealed class WebAccess : INotifyPropertyChanged
         private set { _status = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasStatus)); }
     }
 
-    /// <summary>DNS hint or mismatch for the certificate's host name.</summary>
-    public string Hint
-    {
-        get => _hint;
-        private set { _hint = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasHint)); }
-    }
-
-    /// <summary>Non-fatal certificate problems (expiring, wrong host name).</summary>
+    /// <summary>Non-fatal certificate problems plus the self-signed hint.</summary>
     public string Warning
     {
         get => _warning;
@@ -105,22 +92,13 @@ public sealed class WebAccess : INotifyPropertyChanged
 
     public bool HasUrl => !string.IsNullOrEmpty(_url);
     public bool HasStatus => !string.IsNullOrEmpty(_status);
-    public bool HasHint => !string.IsNullOrEmpty(_hint);
     public bool HasWarning => !string.IsNullOrEmpty(_warning);
 
     /// <summary>True when the controller is served over TLS.</summary>
     public bool IsHttps => _options.Https;
 
-    /// <summary>True when HTTPS uses the generated certificate: the URL follows
-    /// the selected LAN address instead of a certificate name.</summary>
-    public bool IsSelfSigned => _options.Https && string.IsNullOrWhiteSpace(_options.TlsHost);
-
     /// <summary>True when the controller is served over plain HTTP.</summary>
     public bool IsHttp => _options.Running && !_options.Https;
-
-    /// <summary>True when the interface picker drives the advertised URL, which
-    /// is the case for HTTP and for the self-signed HTTPS mode.</summary>
-    public bool ShowInterfacePicker => _options.Running && string.IsNullOrWhiteSpace(_options.TlsHost);
 
     /// <summary>Populates the interface list and applies the transport the
     /// embedded host is actually running with.</summary>
@@ -141,8 +119,6 @@ public sealed class WebAccess : INotifyPropertyChanged
         OnPropertyChanged(nameof(Selected));
         OnPropertyChanged(nameof(IsHttps));
         OnPropertyChanged(nameof(IsHttp));
-        OnPropertyChanged(nameof(IsSelfSigned));
-        OnPropertyChanged(nameof(ShowInterfacePicker));
         Update();
     }
 
@@ -156,24 +132,6 @@ public sealed class WebAccess : INotifyPropertyChanged
             return;
         }
 
-        if (_options.Https && !string.IsNullOrWhiteSpace(_options.TlsHost))
-        {
-            // A publicly trusted certificate: the certificate's name is the URL.
-            var url = $"https://{_options.TlsHost}:{_options.Port}/";
-            Url = url;
-            Host = $"https://{_options.TlsHost}:{_options.Port}";
-            try { QrCode = QrCodeImage.Render(url); }
-            catch { QrCode = null; }
-
-            Warning = string.Join("\n", _options.Warnings);
-            Status = _options.CertificateNotAfter is { } until
-                ? Localizer.Instance.Format("Web_TlsActive", until.ToString("yyyy-MM-dd"))
-                : "";
-            Hint = Localizer.Instance.Format("Web_TlsDnsHint", _options.TlsHost, StaticHost.GetPrimaryLanAddress());
-            _ = CheckDnsAsync(_options.TlsHost);
-            return;
-        }
-
         var address = _selected?.Address;
         if (string.IsNullOrEmpty(address))
         {
@@ -181,14 +139,12 @@ public sealed class WebAccess : INotifyPropertyChanged
             return;
         }
 
-        // HTTP, or the generated certificate whose IP SANs follow the interface.
         var scheme = _options.Https ? "https" : "http";
-        var modeUrl = $"{scheme}://{address}:{_options.Port}/";
-        Url = modeUrl;
+        var url = $"{scheme}://{address}:{_options.Port}/";
+        Url = url;
         Host = $"{scheme}://{address}:{_options.Port}";
-        try { QrCode = QrCodeImage.Render(modeUrl); }
+        try { QrCode = QrCodeImage.Render(url); }
         catch { QrCode = null; }
-        Hint = "";
 
         if (_options.Https)
         {
@@ -215,45 +171,7 @@ public sealed class WebAccess : INotifyPropertyChanged
         Host = "";
         QrCode = null;
         Status = "";
-        Hint = "";
         Warning = "";
-    }
-
-    /// <summary>Confirms that the certificate's name really points at this
-    /// machine — the one misconfiguration that looks like "HTTPS is broken"
-    /// while the server itself is fine. Resolves on a worker thread because
-    /// <see cref="System.Net.Dns"/> can block for seconds.</summary>
-    private async Task CheckDnsAsync(string host)
-    {
-        var local = StaticHost.GetAllLocalAddresses()
-            .Select(a => a.ToString())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        string hint;
-        try
-        {
-            var addresses = await Task.Run(() => System.Net.Dns.GetHostAddresses(host));
-            var match = addresses
-                .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
-                .Select(a => a.ToString())
-                .FirstOrDefault(a => local.Contains(a));
-            hint = match != null
-                ? Localizer.Instance.Format("Web_TlsDnsOk", host, match)
-                : Localizer.Instance.Format("Web_TlsDnsMismatch", host,
-                    string.Join(", ", addresses.Select(a => a.ToString())));
-        }
-        catch (Exception)
-        {
-            hint = Localizer.Instance.Format("Web_TlsDnsFailed", host);
-        }
-
-        Dispatcher.UIThread.Post(() =>
-        {
-            // A settings change may have swapped the host while we resolved.
-            if (!_options.Https || !string.Equals(_options.TlsHost, host, StringComparison.OrdinalIgnoreCase))
-                return;
-            Hint = hint;
-        });
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

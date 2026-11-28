@@ -70,12 +70,6 @@ public class MainViewModel : INotifyPropertyChanged
                 case nameof(WebAccess.HasStatus):
                     OnPropertyChanged(nameof(HasWebStatus));
                     break;
-                case nameof(WebAccess.Hint):
-                    OnPropertyChanged(nameof(WebHint));
-                    break;
-                case nameof(WebAccess.HasHint):
-                    OnPropertyChanged(nameof(HasWebHint));
-                    break;
                 case nameof(WebAccess.Warning):
                     OnPropertyChanged(nameof(WebWarning));
                     break;
@@ -87,12 +81,6 @@ public class MainViewModel : INotifyPropertyChanged
                     break;
                 case nameof(WebAccess.IsHttp):
                     OnPropertyChanged(nameof(IsWebHttp));
-                    break;
-                case nameof(WebAccess.IsSelfSigned):
-                    OnPropertyChanged(nameof(IsWebSelfSigned));
-                    break;
-                case nameof(WebAccess.ShowInterfacePicker):
-                    OnPropertyChanged(nameof(ShowWebInterfacePicker));
                     break;
                 default:
                     OnPropertyChanged(e.PropertyName);
@@ -154,28 +142,17 @@ public class MainViewModel : INotifyPropertyChanged
 
     public bool HasWebUrl => _web.HasUrl;
 
-    /// <summary>True while the page is served over TLS: hides the interface
-    /// picker, which the certificate's host name replaces.</summary>
+    /// <summary>True while the page is served over TLS.</summary>
     public bool IsWebHttps => _web.IsHttps;
 
     /// <summary>True while the page is served over plain HTTP.</summary>
     public bool IsWebHttp => _web.IsHttp;
 
-    /// <summary>True when HTTPS uses the generated certificate (no domain).</summary>
-    public bool IsWebSelfSigned => _web.IsSelfSigned;
-
-    /// <summary>True when the interface picker drives the advertised URL.</summary>
-    public bool ShowWebInterfacePicker => _web.ShowInterfacePicker;
-
     /// <summary>Certificate state (valid until …) when HTTPS is on.</summary>
     public string WebStatus => _web.Status;
     public bool HasWebStatus => _web.HasStatus;
 
-    /// <summary>DNS hint for the certificate's host name.</summary>
-    public string WebHint => _web.Hint;
-    public bool HasWebHint => _web.HasHint;
-
-    /// <summary>Non-fatal certificate problems (expiring, wrong host name).</summary>
+    /// <summary>Self-signed hint and any certificate warnings.</summary>
     public string WebWarning => _web.Warning;
     public bool HasWebWarning => _web.HasWarning;
 
@@ -189,7 +166,7 @@ public class MainViewModel : INotifyPropertyChanged
     public bool HasWebCard => HasWebUrl || HasWebError;
 
     /// <summary>Applies the transport the embedded host ended up running with
-    /// and selects a sensible interface for the HTTP case.</summary>
+    /// and selects a sensible interface.</summary>
     public void ConfigureWeb(WebAccessOptions options) => _web.Configure(options);
 
     /// <summary>Records the reason the embedded host did not start.</summary>
