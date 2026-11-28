@@ -72,6 +72,11 @@ public class GamepadSession : IDisposable
     private volatile object? _controllerSecondary;
     public object? Controller => _controller;
     public object? SecondaryController => _controllerSecondary;
+
+    // Microphone uplink for the current virtual controller. Rebuilt with the
+    // controller on every mode switch; null when the persona has no capture
+    // endpoint (Xbox, Switch).
+    private volatile MicrophoneUplink? _microphoneUplink;
     public bool IsConnected => !_disposed;
     public bool IsReady => Controller != null;
 
@@ -214,6 +219,9 @@ public class GamepadSession : IDisposable
                 case ClientToServer.PayloadOneofCase.Hello:
                     HandleHello(cts.Hello);
                     break;
+                case ClientToServer.PayloadOneofCase.MicrophoneFrame:
+                    HandleMicrophoneFrame(cts.MicrophoneFrame);
+                    break;
             }
         }
         catch { }
@@ -282,6 +290,7 @@ public class GamepadSession : IDisposable
                         var created = CreateControllers(_persona);
                         _controller = created.Primary;
                         _controllerSecondary = created.Secondary;
+                        AttachMicrophone(created.Primary);
                     }
                     catch (UsbipRebootRequiredException)
                     {
@@ -464,6 +473,32 @@ public class GamepadSession : IDisposable
             // stream (roles hapticLeft/hapticRight). Fold its amplitude
             // into the normal rumble lanes sent to the phone.
             audio.Output.FramesReceived += OnDualsenseAudioFrames;
+        }
+        catch { }
+    }
+
+    /// <summary>Binds the phone microphone uplink to the controller that just
+    /// became current. Only personas with a USB Audio capture interface (DS4,
+    /// DualSense) expose one; the rest simply drop the phone's frames.</summary>
+    private void AttachMicrophone(object? controller)
+    {
+        MicrophoneUplink? uplink = null;
+        try
+        {
+            if (controller is GKController gk && gk.UsbAudio?.Microphone is { } mic && mic.Channels > 0)
+                uplink = new MicrophoneUplink(mic);
+        }
+        catch { }
+        _microphoneUplink = uplink;
+    }
+
+    private void HandleMicrophoneFrame(MicrophoneFrame frame)
+    {
+        var uplink = _microphoneUplink;
+        if (uplink == null) return;
+        try
+        {
+            uplink.Push(frame.Pcm.Span, (int)frame.SampleRateHz, (int)frame.Channels, (int)frame.BitsPerSample);
         }
         catch { }
     }
@@ -772,6 +807,7 @@ public class GamepadSession : IDisposable
                 oldSecondary = _controllerSecondary;
                 _controller = newSet.Primary;
                 _controllerSecondary = newSet.Secondary;
+                AttachMicrophone(newSet.Primary);
                 // The persona changes with the wire format, and only here.
                 _persona = nextPersona;
                 Mode = mode;
@@ -831,6 +867,7 @@ public class GamepadSession : IDisposable
         }
         _downlink.ResetAudio();
         _downlink.ClearTriggerEffects();
+        _microphoneUplink = null;
 
         var primary = Controller;
         var secondary = _controllerSecondary;
