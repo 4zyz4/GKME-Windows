@@ -91,7 +91,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -155,39 +154,41 @@
             </Grid>
         </Border>
 
-        <!-- Web controller card: NIC selection, current address and QR code -->
-        <Border Grid.Row="2" Classes="card" IsVisible="{Binding HasWebUrl}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+        <!-- Scrollable area: web controller card and device card list -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <!-- Web controller card: NIC selection, current address and QR code -->
+            <Border Classes="card" IsVisible="{Binding HasWebUrl}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource WebController}" FontSize="14" FontWeight="SemiBold" />
-                    <TextBlock Text="{DynamicResource SelectInterface}" FontSize="11" Foreground="#9D9D9D" Margin="0,8,0,2" />
-                    <ComboBox Width="240" Height="28" FontSize="12" VerticalContentAlignment="Center"
-                              HorizontalAlignment="Left"
-                              ItemsSource="{Binding WebInterfaces}"
-                              SelectedItem="{Binding SelectedWebInterface}"
-                              Classes="dark">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="core:LanInterfaceInfo">
-                                <TextBlock Text="{Binding Display}" Foreground="#E0E0E0" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <TextBlock Text="{Binding WebHost}" FontSize="13" FontFamily="Consolas" Margin="0,8,0,0" />
-                </StackPanel>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource WebController}" FontSize="14" FontWeight="SemiBold" />
+                        <TextBlock Text="{DynamicResource SelectInterface}" FontSize="11" Foreground="#9D9D9D" Margin="0,8,0,2" />
+                        <ComboBox Width="240" Height="28" FontSize="12" VerticalContentAlignment="Center"
+                                  HorizontalAlignment="Left"
+                                  ItemsSource="{Binding WebInterfaces}"
+                                  SelectedItem="{Binding SelectedWebInterface}"
+                                  Classes="dark">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="core:LanInterfaceInfo">
+                                    <TextBlock Text="{Binding Display}" Foreground="#E0E0E0" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="{Binding WebHost}" FontSize="13" FontFamily="Consolas" Margin="0,8,0,0" />
+                    </StackPanel>
 
-                <Image Grid.Column="1" Source="{Binding WebQrCode}" Width="120" Height="120"
-                       Margin="14,0,0,0" VerticalAlignment="Center"
-                       RenderOptions.BitmapInterpolationMode="None" />
-            </Grid>
-        </Border>
+                    <Image Grid.Column="1" Source="{Binding WebQrCode}" Width="120" Height="120"
+                           Margin="14,0,0,0" VerticalAlignment="Center"
+                           RenderOptions.BitmapInterpolationMode="None" />
+                </Grid>
+            </Border>
 
-        <!-- Device card list -->
-        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+            <!-- Device card list -->
             <ItemsControl ItemsSource="{Binding DeviceCards}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="ui:DeviceCardViewModel">
@@ -284,11 +285,12 @@
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
             </ItemsControl>
+          </StackPanel>
         </ScrollViewer>
 
         <!-- Status line. The view model keeps the current localized message
              here; without it scan/connection/install failures were invisible. -->
-        <StackPanel Grid.Row="4" Spacing="6" Margin="0,6,0,0">
+        <StackPanel Grid.Row="3" Spacing="6" Margin="0,6,0,0">
             <Border BorderBrush="#3E3E3E" BorderThickness="0,1,0,0" Padding="2,8,2,0">
                 <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="#9D9D9D"
                            TextTrimming="CharacterEllipsis" />
