@@ -102,6 +102,8 @@
                 <MenuItem Header="{DynamicResource Menu_Refresh}" Click="OnMenuRefreshClick" />
                 <Separator />
                 <MenuItem Header="{DynamicResource Menu_DisconnectAll}" Click="OnMenuDisconnectAllClick" />
+                <Separator />
+                <MenuItem Header="{DynamicResource Menu_WebHttps}" Click="OnWebHttpsClick" />
             </MenuItem>
             <MenuItem Header="{DynamicResource Menu_Language}">
                 <MenuItem x:Name="FollowSystemItem" Header="{DynamicResource Lang_FollowSystem}"
@@ -158,7 +160,7 @@
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
             <!-- Web controller card: NIC selection, current address and QR code -->
-            <Border Classes="card" IsVisible="{Binding HasWebUrl}">
+            <Border Classes="card" IsVisible="{Binding HasWebCard}">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -166,10 +168,18 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource WebController}" FontSize="14" FontWeight="SemiBold" />
-                        <TextBlock Text="{DynamicResource SelectInterface}" FontSize="11" Foreground="#9D9D9D" Margin="0,8,0,2" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{DynamicResource WebController}" FontSize="14" FontWeight="SemiBold" />
+                            <Button Grid.Column="1" Content="{DynamicResource Web_HttpsButton}"
+                                    FontSize="11" Padding="8,3" MinHeight="24"
+                                    Click="OnWebHttpsClick" />
+                        </Grid>
+
+                        <TextBlock Text="{DynamicResource SelectInterface}" FontSize="11" Foreground="#9D9D9D" Margin="0,8,0,2"
+                                   IsVisible="{Binding IsWebHttp}" />
                         <ComboBox Width="240" Height="28" FontSize="12" VerticalContentAlignment="Center"
                                   HorizontalAlignment="Left"
+                                  IsVisible="{Binding IsWebHttp}"
                                   ItemsSource="{Binding WebInterfaces}"
                                   SelectedItem="{Binding SelectedWebInterface}"
                                   Classes="dark">
@@ -179,7 +189,20 @@
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
+
                         <TextBlock Text="{Binding WebHost}" FontSize="13" FontFamily="Consolas" Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding WebStatus}" FontSize="11" Foreground="#9D9D9D"
+                                   TextWrapping="Wrap" Margin="0,4,0,0"
+                                   IsVisible="{Binding HasWebStatus}" />
+                        <TextBlock Text="{Binding WebWarning}" FontSize="11" Foreground="#E0A030"
+                                   TextWrapping="Wrap" Margin="0,2,0,0"
+                                   IsVisible="{Binding HasWebWarning}" />
+                        <TextBlock Text="{Binding WebHint}" FontSize="11" Foreground="#9D9D9D"
+                                   TextWrapping="Wrap" Margin="0,2,0,0"
+                                   IsVisible="{Binding HasWebHint}" />
+                        <TextBlock Text="{Binding WebError}" FontSize="11" Foreground="#E0553A"
+                                   TextWrapping="Wrap" Margin="0,4,0,0"
+                                   IsVisible="{Binding HasWebError}" />
                     </StackPanel>
 
                     <Image Grid.Column="1" Source="{Binding WebQrCode}" Width="120" Height="120"

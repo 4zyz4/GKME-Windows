@@ -26,6 +26,7 @@ public partial class App : Application
 {
     private NetworkService? _service;
     private StaticHost? _webHost;
+    private MainViewModel? _vm;
     private Window? _mainWindow;
     private bool _showingWindow;
     private NativeMenuItem? _trayShowItem;
@@ -150,6 +151,7 @@ public partial class App : Application
         TryInitializeService();
 
         var vm = new MainViewModel(_service);
+        _vm = vm;
         StartWebServer(vm);
         var window = new MainWindow(vm);
         _mainWindow = window;
@@ -255,25 +257,44 @@ public partial class App : Application
     }
 
     /// <summary>Starts the embedded HTTP host that serves GKME-Web and bridges
-    /// the browser to a virtual gamepad session.</summary>
+    /// the browser to a virtual gamepad session. The transport (HTTP or HTTPS)
+    /// comes from <c>settings.json</c>.</summary>
     private void StartWebServer(MainViewModel vm)
     {
         if (_service == null) return;
         try
         {
-            var webHost = new StaticHost(new BrowserBridge(_service));
+            _webHost?.Dispose();
+
+            var https = new SettingsStore().Load().WebHttps;
+            var port = https.Port is >= 1 and <= 65535 ? https.Port : StaticHost.HttpPort;
+            var tls = https.Enabled
+                ? new WebTlsOptions(
+                    https.HostName.Trim(),
+                    https.CertificatePath.Trim(),
+                    string.IsNullOrEmpty(https.CertificatePassword) ? null : https.CertificatePassword)
+                : null;
+
+            var webHost = new StaticHost(new BrowserBridge(_service), port: port, tls: tls);
             _webHost = webHost;
             webHost.Start();
+
+            vm.ConfigureWeb(Describe(webHost));
             if (webHost.Running)
             {
-                Log.Info($"web server listening on {webHost.WebRoot} port {StaticHost.HttpPort}");
-                vm.ConfigureWeb();
+                vm.SetWebError("");
+                vm.ClearWebServerError();
+                Log.Info($"web server listening on {webHost.WebRoot} port {webHost.Port} " +
+                         $"({(webHost.Https ? "https" : "http")}, host {webHost.TlsHost ?? "lan"})");
             }
             else
             {
                 Log.Warn($"web server did not start: {webHost.LastError}");
                 if (!string.IsNullOrEmpty(webHost.LastError))
+                {
                     vm.SetWebServerError(webHost.LastError);
+                    vm.SetWebError(webHost.LastError);
+                }
             }
         }
         catch (Exception ex)
@@ -281,7 +302,26 @@ public partial class App : Application
             Log.Error("web server startup failed", ex);
             _webHost?.Dispose();
             _webHost = null;
+            vm.SetWebError(ex.Message);
         }
+    }
+
+    /// <summary>Rebuilds the advertised address from what the host is doing.</summary>
+    private static WebAccessOptions Describe(StaticHost host) => new(
+        host.Running, host.Https, host.TlsHost, host.Port, host.CertificateNotAfter, host.Warnings);
+
+    /// <summary>Restarts the embedded host with the current settings.
+    /// Returns null on success, otherwise the error to keep in the dialog.</summary>
+    public string? RestartWebServer()
+    {
+        if (_service == null || _vm == null)
+            return Localizer.Instance.Get("Web_TlsServiceUnavailable");
+
+        StartWebServer(_vm);
+        if (_webHost?.Running == true) return null;
+        return string.IsNullOrEmpty(_webHost?.LastError)
+            ? Localizer.Instance.Get("Web_TlsServiceUnavailable")
+            : _webHost.LastError;
     }
 
     private void ShowDuplicateWarning()

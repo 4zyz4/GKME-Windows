@@ -27,6 +27,7 @@ public class MainViewModel : INotifyPropertyChanged
     private object[] _statusArgs = System.Array.Empty<object>();
     private bool _driverOk;
     private string _manualIp = "";
+    private string _webError = "";
 
     /// <summary>Raised when the shell should show the reboot prompt.</summary>
     public event Action? RebootRequired;
@@ -45,14 +46,53 @@ public class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(HasNoDevices));
         };
         _board.Status += SetStatus;
-        _web.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName switch
+        _web.PropertyChanged += (_, e) =>
         {
-            nameof(WebAccess.Selected) => nameof(SelectedWebInterface),
-            nameof(WebAccess.Host) => nameof(WebHost),
-            nameof(WebAccess.QrCode) => nameof(WebQrCode),
-            nameof(WebAccess.HasUrl) => nameof(HasWebUrl),
-            var other => other,
-        });
+            switch (e.PropertyName)
+            {
+                case nameof(WebAccess.Selected):
+                    OnPropertyChanged(nameof(SelectedWebInterface));
+                    break;
+                case nameof(WebAccess.Host):
+                    OnPropertyChanged(nameof(WebHost));
+                    break;
+                case nameof(WebAccess.QrCode):
+                    OnPropertyChanged(nameof(WebQrCode));
+                    break;
+                case nameof(WebAccess.HasUrl):
+                    // The card's visibility also depends on the URL existing.
+                    OnPropertyChanged(nameof(HasWebUrl));
+                    OnPropertyChanged(nameof(HasWebCard));
+                    break;
+                case nameof(WebAccess.Status):
+                    OnPropertyChanged(nameof(WebStatus));
+                    break;
+                case nameof(WebAccess.HasStatus):
+                    OnPropertyChanged(nameof(HasWebStatus));
+                    break;
+                case nameof(WebAccess.Hint):
+                    OnPropertyChanged(nameof(WebHint));
+                    break;
+                case nameof(WebAccess.HasHint):
+                    OnPropertyChanged(nameof(HasWebHint));
+                    break;
+                case nameof(WebAccess.Warning):
+                    OnPropertyChanged(nameof(WebWarning));
+                    break;
+                case nameof(WebAccess.HasWarning):
+                    OnPropertyChanged(nameof(HasWebWarning));
+                    break;
+                case nameof(WebAccess.IsHttps):
+                    OnPropertyChanged(nameof(IsWebHttps));
+                    break;
+                case nameof(WebAccess.IsHttp):
+                    OnPropertyChanged(nameof(IsWebHttp));
+                    break;
+                default:
+                    OnPropertyChanged(e.PropertyName);
+                    break;
+            }
+        };
 
         SetStatus("Status_Ready");
 
@@ -108,9 +148,46 @@ public class MainViewModel : INotifyPropertyChanged
 
     public bool HasWebUrl => _web.HasUrl;
 
-    /// <summary>Populates the interface list and selects a sensible default.
-    /// Called once the embedded web server is up.</summary>
-    public void ConfigureWeb() => _web.Configure();
+    /// <summary>True while the page is served over TLS: hides the interface
+    /// picker, which the certificate's host name replaces.</summary>
+    public bool IsWebHttps => _web.IsHttps;
+
+    /// <summary>True while the page is served over plain HTTP.</summary>
+    public bool IsWebHttp => _web.IsHttp;
+
+    /// <summary>Certificate state (valid until …) when HTTPS is on.</summary>
+    public string WebStatus => _web.Status;
+    public bool HasWebStatus => _web.HasStatus;
+
+    /// <summary>DNS hint for the certificate's host name.</summary>
+    public string WebHint => _web.Hint;
+    public bool HasWebHint => _web.HasHint;
+
+    /// <summary>Non-fatal certificate problems (expiring, wrong host name).</summary>
+    public string WebWarning => _web.Warning;
+    public bool HasWebWarning => _web.HasWarning;
+
+    /// <summary>Why the embedded web server is not running; empty once it is.</summary>
+    public string WebError => _webError;
+    public bool HasWebError => !string.IsNullOrEmpty(_webError);
+
+    /// <summary>True when the web card has something to show: an address, or
+    /// the reason why there is none (a broken HTTPS setup must stay visible so
+    /// it can be fixed from the same card).</summary>
+    public bool HasWebCard => HasWebUrl || HasWebError;
+
+    /// <summary>Applies the transport the embedded host ended up running with
+    /// and selects a sensible interface for the HTTP case.</summary>
+    public void ConfigureWeb(WebAccessOptions options) => _web.Configure(options);
+
+    /// <summary>Records the reason the embedded host did not start.</summary>
+    public void SetWebError(string error)
+    {
+        _webError = error;
+        OnPropertyChanged(nameof(WebError));
+        OnPropertyChanged(nameof(HasWebError));
+        OnPropertyChanged(nameof(HasWebCard));
+    }
 
     // ----- manual address / status line -----------------------------------
 
@@ -137,6 +214,14 @@ public class MainViewModel : INotifyPropertyChanged
 
     /// <summary>Called by <see cref="App"/> when the embedded web server fails.</summary>
     public void SetWebServerError(string error) => SetStatus("Status_WebServerNotStarted", error);
+
+    /// <summary>Clears the status line after a later restart succeeded, so the
+    /// old "web server did not start" message does not linger.</summary>
+    public void ClearWebServerError()
+    {
+        if (_statusKey == "Status_WebServerNotStarted")
+            SetStatus("Status_Ready");
+    }
 
     /// <summary>Re-raises every localized UI string after a language change.</summary>
     public void RefreshLocalization()

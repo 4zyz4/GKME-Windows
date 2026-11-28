@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -41,9 +43,13 @@ public sealed class StaticHost : IDisposable
 
     private readonly IBrowserSocketHandler _browser;
     private readonly string? _webRootOverride;
-    private readonly int _port;
+    private readonly WebTlsOptions? _tls;
+    private readonly List<string> _warnings = new();
     private readonly CancellationTokenSource _cts = new();
     private TcpListener? _httpListener;
+    private SslServerAuthenticationOptions? _ssl;
+    private DateTime _certificateStampUtc;
+    private long _lastCertificateCheckMs;
     private bool _disposed;
 
     /// <param name="browser">Who takes the socket after a <c>/ws</c> upgrade.</param>
@@ -51,18 +57,39 @@ public sealed class StaticHost : IDisposable
     /// next to the executable (and the dev layout) are probed.</param>
     /// <param name="port">Listening port; defaults to the advertised
     /// <see cref="HttpPort"/>. Overridable so a host can be exercised on its own.</param>
-    public StaticHost(IBrowserSocketHandler browser, string? webRoot = null, int port = HttpPort)
+    /// <param name="tls">Certificate settings; null serves plain HTTP.</param>
+    public StaticHost(IBrowserSocketHandler browser, string? webRoot = null, int port = HttpPort,
+        WebTlsOptions? tls = null)
     {
         _browser = browser;
         _webRootOverride = webRoot;
-        _port = port;
+        Port = port;
+        _tls = tls;
     }
 
     public string? WebRoot { get; private set; }
     public bool Running { get; private set; }
     public string LastError { get; private set; } = "";
 
-    /// <summary>Raised with the primary LAN URL (http) once the server is up.</summary>
+    /// <summary>Listening port (HTTP and HTTPS share it).</summary>
+    public int Port { get; }
+
+    /// <summary>True once a certificate is loaded and TLS is served.</summary>
+    public bool Https => _ssl != null;
+
+    /// <summary>Host name on the certificate; also the host of the advertised URL.</summary>
+    public string? TlsHost => _tls?.HostName;
+
+    /// <summary>Expiry of the loaded certificate, for the UI.</summary>
+    public DateTime? CertificateNotAfter { get; private set; }
+
+    /// <summary>Localized, non-fatal certificate problems (expiring, wrong host).</summary>
+    public IReadOnlyList<string> Warnings
+    {
+        get { lock (_warnings) return _warnings.ToArray(); }
+    }
+
+    /// <summary>Raised with the primary URL once the server is up.</summary>
     public event Action<string>? OnStarted;
 
     public void Start()
@@ -80,15 +107,21 @@ public sealed class StaticHost : IDisposable
             return;
         }
 
+        // A TLS misconfiguration is reported instead of falling back to HTTP:
+        // silently serving plain HTTP would leave motion sensors unavailable
+        // and look like the gyro feature is broken.
+        if (_tls != null && !LoadCertificate())
+            return;
+
         try
         {
-            _httpListener = new TcpListener(IPAddress.Any, _port);
+            _httpListener = new TcpListener(IPAddress.Any, Port);
             _httpListener.Start();
             _ = Task.Run(() => AcceptLoopAsync(_httpListener));
         }
         catch (Exception ex)
         {
-            LastError = Localizer.Instance.Format("Web_PortUnavailable", _port, ex.Message);
+            LastError = Localizer.Instance.Format("Web_PortUnavailable", Port, ex.Message);
             _httpListener = null;
         }
 
@@ -97,10 +130,102 @@ public sealed class StaticHost : IDisposable
             OnStarted?.Invoke(PrimaryUrl());
     }
 
-    public string PrimaryUrl() => BuildUrl(GetPrimaryLanAddress());
+    public string PrimaryUrl() => BuildUrl(TlsHost is { Length: > 0 } host ? host : GetPrimaryLanAddress());
 
-    /// <summary>Builds the controller URL for a specific interface address.</summary>
-    public static string BuildUrl(string address) => $"http://{address}:{HttpPort}/";
+    /// <summary>Builds the controller URL for a specific interface address, or
+    /// for the certificate's host name when TLS is on.</summary>
+    public string BuildUrl(string address) => $"{(Https ? "https" : "http")}://{address}:{Port}/";
+
+    // ────────────────────────── TLS ──────────────────────────
+
+    /// <summary>Loads the PKCS#12 file once at startup. Errors are returned
+    /// through <see cref="LastError"/> so the window can show them verbatim.</summary>
+    private bool LoadCertificate()
+    {
+        var tls = _tls!;
+        if (string.IsNullOrWhiteSpace(tls.HostName))
+        {
+            LastError = Localizer.Instance.Get("Web_TlsHostRequired");
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(tls.CertificatePath))
+        {
+            LastError = Localizer.Instance.Get("Web_TlsCertPathRequired");
+            return false;
+        }
+        if (!File.Exists(tls.CertificatePath))
+        {
+            LastError = Localizer.Instance.Format("Web_TlsCertMissing", tls.CertificatePath);
+            return false;
+        }
+
+        try
+        {
+            var material = WebTls.Load(tls.CertificatePath, tls.Password);
+            if (!material.Leaf.HasPrivateKey)
+            {
+                LastError = Localizer.Instance.Get("Web_TlsNoPrivateKey");
+                return false;
+            }
+
+            _ssl = WebTls.ServerOptions(material);
+            CertificateNotAfter = material.Leaf.NotAfter.ToLocalTime();
+            _certificateStampUtc = File.GetLastWriteTimeUtc(tls.CertificatePath);
+            SetWarnings(WebTls.Describe(material.Leaf, tls.HostName));
+            foreach (var warning in Warnings)
+                Log.Warn($"web TLS: {warning}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LastError = Localizer.Instance.Format("Web_TlsLoadFailed", ex.Message);
+            Log.Error("web TLS certificate could not be loaded", ex);
+            return false;
+        }
+    }
+
+    /// <summary>Re-reads the certificate when the file changed, so a renewal
+    /// (win-acme, certbot, a manual copy) takes effect without restarting.
+    /// Checked at most every ten seconds, on the next incoming connection.</summary>
+    private void RefreshCertificateIfChanged()
+    {
+        if (_tls == null) return;
+        var now = Environment.TickCount64;
+        if (now - _lastCertificateCheckMs < 10_000) return;
+        _lastCertificateCheckMs = now;
+
+        try
+        {
+            var stamp = File.GetLastWriteTimeUtc(_tls.CertificatePath);
+            if (stamp == _certificateStampUtc) return;
+
+            var certificate = WebTls.Load(_tls.CertificatePath, _tls.Password);
+            if (!certificate.Leaf.HasPrivateKey) return;
+
+            // Swap the options reference; a handshake already in progress keeps
+            // the old certificate until it completes. Old instances are not
+            // disposed on purpose: renewals are rare and a live handshake may
+            // still hold the key.
+            _ssl = WebTls.ServerOptions(certificate);
+            CertificateNotAfter = certificate.Leaf.NotAfter.ToLocalTime();
+            _certificateStampUtc = stamp;
+            SetWarnings(WebTls.Describe(certificate.Leaf, _tls.HostName));
+            Log.Info($"web TLS certificate reloaded (expires {certificate.Leaf.NotAfter:u})");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"web TLS certificate reload failed: {ex.Message}");
+        }
+    }
+
+    private void SetWarnings(IEnumerable<string> warnings)
+    {
+        lock (_warnings)
+        {
+            _warnings.Clear();
+            _warnings.AddRange(warnings);
+        }
+    }
 
     /// <summary>Lists usable IPv4 LAN interfaces (skipping loopback and
     /// link-local addresses) so the user can pick which one to advertise.</summary>
@@ -154,6 +279,17 @@ public sealed class StaticHost : IDisposable
             client.NoDelay = true;
             stream = client.GetStream();
 
+            if (_tls != null)
+            {
+                RefreshCertificateIfChanged();
+                var sslOptions = _ssl;
+                if (sslOptions == null) return;
+
+                var ssl = new SslStream(stream, leaveInnerStreamOpen: false);
+                await ssl.AuthenticateAsServerAsync(sslOptions, _cts.Token);
+                stream = ssl;
+            }
+
             // HTTP/1.1 keep-alive: serve requests on the same socket until the
             // peer closes or upgrades to a WebSocket.
             while (!_cts.IsCancellationRequested)
@@ -179,6 +315,10 @@ public sealed class StaticHost : IDisposable
                 await ServeStaticAsync(stream, req);
             }
         }
+        // A client that speaks plain HTTP to the TLS port, or refuses the
+        // certificate, ends here. That is a normal condition (an old bookmark,
+        // a port scanner), not a fault worth a stack trace in the log.
+        catch (AuthenticationException) { }
         catch (IOException) { }
         catch (SocketException) { }
         catch (OperationCanceledException) { }
@@ -350,6 +490,8 @@ public sealed class StaticHost : IDisposable
         _disposed = true;
         try { _cts.Cancel(); } catch { }
         try { _httpListener?.Stop(); } catch { }
+        _httpListener = null;
+        Running = false;
         try { _cts.Dispose(); } catch { }
     }
 }

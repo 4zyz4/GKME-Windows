@@ -352,4 +352,21 @@ public partial class MainWindow : Window
     {
         LogWindow.ShowWindow();
     }
+
+    /// <summary>Opens the HTTPS settings and restarts the web host when the
+    /// user saves; a host that refuses to start keeps the dialog open with the
+    /// reason instead of silently leaving the controller unreachable.</summary>
+    private void OnWebHttpsClick(object? sender, RoutedEventArgs e)
+    {
+        var dialog = new WebHttpsDialog(new SettingsStore().Load().WebHttps);
+        dialog.Apply += next =>
+        {
+            var settings = new SettingsStore().Load();
+            settings.WebHttps = next;
+            new SettingsStore().Save(settings);
+
+            return (Application.Current as App)?.RestartWebServer();
+        };
+        _ = dialog.ShowDialog(this);
+    }
 }
