@@ -202,6 +202,7 @@ AppImage 会在普通用户启动时通过 `pkexec` 重新执行自己以获得 
 注意事项：
 
 - 端口 `37285` 不变，Windows 防火墙沿用已有规则；若改端口需要放行新端口。
+- 开启 HTTPS 后，旧的 `http://` 地址会自动 302 跳到 `https://`（浏览器随后显示证书警告），不会再出现 `ERR_EMPTY_RESPONSE`。
 - 自签名证书只覆盖**程序启动时**的本机 IPv4 地址；换了网卡或 DHCP 分配了新地址后，重启一次 GKME 即可让证书补齐。
 - 手机必须能解析自定义证书的域名；部分公共 DNS 会过滤私有 IP，此时改用路由器/运营商 DNS，或在路由器上做静态解析。
 - 证书、PFX 与 DuckDNS token 不要提交进仓库，也不要放进安装目录；脚本会把 `%ProgramData%\GKME\` 下的 token 与 PFX 限制为 SYSTEM / Administrators 可读。

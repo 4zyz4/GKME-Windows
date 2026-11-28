@@ -65,13 +65,15 @@ public sealed class HttpRequest
 public static class HttpResponse
 {
     public static async Task WriteAsync(Stream stream, int status, string reason,
-        string contentType, byte[] body, bool cache = false)
+        string contentType, byte[] body, bool cache = false, string? location = null)
     {
         var header = new StringBuilder();
         header.Append("HTTP/1.1 ").Append(status).Append(' ').Append(reason).Append("\r\n");
         header.Append("Content-Type: ").Append(contentType).Append("\r\n");
         header.Append("Content-Length: ").Append(body.Length).Append("\r\n");
         header.Append("Cache-Control: ").Append(cache ? "public, max-age=3600" : "no-cache").Append("\r\n");
+        if (!string.IsNullOrEmpty(location))
+            header.Append("Location: ").Append(location).Append("\r\n");
         header.Append("Connection: keep-alive\r\n");
         header.Append("\r\n");
 

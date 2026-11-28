@@ -50,6 +50,7 @@ public sealed class StaticHost : IDisposable
     private SslServerAuthenticationOptions? _ssl;
     private DateTime _certificateStampUtc;
     private long _lastCertificateCheckMs;
+    private long _lastTlsFailureLogMs;
     private bool _disposed;
 
     /// <param name="browser">Who takes the socket after a <c>/ws</c> upgrade.</param>
@@ -227,6 +228,35 @@ public sealed class StaticHost : IDisposable
         }
     }
 
+    /// <summary>Answers a plaintext request on the TLS port with a redirect to
+    /// the same path over https. An old http:// bookmark or a photo of the QR
+    /// code taken before HTTPS was enabled then heals itself instead of ending
+    /// as the browser's "empty response".</summary>
+    private async Task RedirectToHttpsAsync(Stream stream, IPAddress peer)
+    {
+        var header = await ReadRequestHeaderAsync(stream, _cts.Token);
+        if (header == null) return;
+
+        var request = HttpRequest.Parse(header);
+        var path = request?.Path;
+        if (string.IsNullOrEmpty(path)) path = "/";
+        if (!string.IsNullOrEmpty(request?.QueryString)) path += "?" + request.QueryString;
+
+        var host = request != null && request.Headers.TryGetValue("Host", out var value)
+                   && !string.IsNullOrWhiteSpace(value)
+            ? value
+            : $"{GetPrimaryLanAddress()}:{Port}";
+
+        var location = $"https://{host}{path}";
+        Log.Info($"web: plain HTTP on the TLS port from {peer}; redirecting to {location}");
+
+        var body = Encoding.UTF8.GetBytes($"This port only serves HTTPS. Open {location}\r\n");
+        // 302 rather than 301: the mode can be switched back to HTTP, and a
+        // cached permanent redirect would then keep forcing https.
+        await HttpResponse.WriteAsync(stream, 302, "Found",
+            "text/plain; charset=utf-8", body, cache: false, location: location);
+    }
+
     /// <summary>Lists usable IPv4 LAN interfaces (skipping loopback and
     /// link-local addresses) so the user can pick which one to advertise.</summary>
     public static IReadOnlyList<LanInterfaceInfo> EnumerateLanInterfaces()
@@ -277,7 +307,8 @@ public sealed class StaticHost : IDisposable
         try
         {
             client.NoDelay = true;
-            stream = client.GetStream();
+            var network = client.GetStream();
+            stream = network;
 
             if (_tls != null)
             {
@@ -285,7 +316,21 @@ public sealed class StaticHost : IDisposable
                 var sslOptions = _ssl;
                 if (sslOptions == null) return;
 
-                var ssl = new SslStream(stream, leaveInnerStreamOpen: false);
+                // A TLS ClientHello always starts with a handshake record (0x16).
+                // Anything else on this port is an old http:// bookmark: answer
+                // with a redirect instead of closing the socket, which browsers
+                // surface as a cryptic ERR_EMPTY_RESPONSE.
+                var peek = new byte[1];
+                var peeked = await client.Client.ReceiveAsync(
+                    peek.AsMemory(0, 1), SocketFlags.Peek, _cts.Token);
+                if (peeked <= 0) return;
+                if (peek[0] != 0x16)
+                {
+                    await RedirectToHttpsAsync(network, clientAddress);
+                    return;
+                }
+
+                var ssl = new SslStream(network, leaveInnerStreamOpen: false);
                 await ssl.AuthenticateAsServerAsync(sslOptions, _cts.Token);
                 stream = ssl;
             }
@@ -315,10 +360,18 @@ public sealed class StaticHost : IDisposable
                 await ServeStaticAsync(stream, req);
             }
         }
-        // A client that speaks plain HTTP to the TLS port, or refuses the
-        // certificate, ends here. That is a normal condition (an old bookmark,
-        // a port scanner), not a fault worth a stack trace in the log.
-        catch (AuthenticationException) { }
+        // A client that speaks plain HTTP to the TLS port is redirected above;
+        // an untrusted/corrupt handshake ends here. Neither is a fault worth a
+        // stack trace, but one line a minute helps when a phone still fails.
+        catch (AuthenticationException ex)
+        {
+            var now = Environment.TickCount64;
+            if (now - Interlocked.Read(ref _lastTlsFailureLogMs) > 60_000)
+            {
+                Interlocked.Exchange(ref _lastTlsFailureLogMs, now);
+                Log.Warn($"web TLS handshake failed: {ex.Message}");
+            }
+        }
         catch (IOException) { }
         catch (SocketException) { }
         catch (OperationCanceledException) { }
