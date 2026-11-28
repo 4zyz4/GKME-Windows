@@ -168,7 +168,7 @@ internal static class Translations
         ["Web_HttpsButton"] = "HTTPS…",
         ["Web_HttpsTitle"] = "Web controller HTTPS",
         ["Web_HttpsEnable"] = "Serve the web controller over HTTPS",
-        ["Web_HttpsEnableHint"] = "Required for motion input: browsers expose the gyroscope and accelerometer only on secure origins (https:// or localhost). The page and its WebSocket share an origin, so enabling HTTPS covers both.",
+        ["Web_HttpsEnableHint"] = "Motion input needs a secure context: browsers expose the gyroscope and accelerometer only on https:// or localhost. The built-in self-signed certificate is enough — no domain required. The page and its WebSocket share an origin.",
         ["Web_HttpsHost"] = "Domain name",
         ["Web_HttpsHostHint"] = "Must be the name on the certificate. Its DNS A record has to point at this PC's LAN address (DuckDNS is a free option; with Cloudflare turn the proxy off, DNS only).",
         ["Web_HttpsCert"] = "Certificate file (.pfx)",
@@ -194,6 +194,12 @@ internal static class Translations
         ["Web_TlsDnsFailed"] = "Could not resolve {0}. Check the DNS A record.",
         ["Web_TlsPortInvalid"] = "The port must be between 1 and 65535.",
         ["Web_TlsServiceUnavailable"] = "The controller service is not available.",
+        ["Web_HttpsToggle"] = "HTTPS (motion)",
+        ["Web_HttpsSelfSigned"] = "Use a self-signed certificate (no domain needed)",
+        ["Web_HttpsSelfSignedHint"] = "The browser warns that the connection is not private the first time; choose Advanced → Proceed. The certificate only covers this PC's LAN addresses and is not an identity check.",
+        ["Web_HttpNoMotionHint"] = "HTTP mode has no motion input (browser security restriction); enable HTTPS to use the gyroscope.",
+        ["Web_TlsSelfSignedActive"] = "HTTPS (self-signed) · certificate valid until {0}",
+        ["Web_TlsSelfSignedWarning"] = "Self-signed certificate: the phone shows a warning on first visit; choose Advanced → Proceed.",
     };
 
     public static readonly IReadOnlyDictionary<string, string> SimplifiedChinese = new Dictionary<string, string>
@@ -350,7 +356,7 @@ internal static class Translations
         ["Web_HttpsButton"] = "HTTPS…",
         ["Web_HttpsTitle"] = "网页手柄 HTTPS",
         ["Web_HttpsEnable"] = "通过 HTTPS 提供网页手柄",
-        ["Web_HttpsEnableHint"] = "体感需要安全上下文：浏览器仅在 https:// 或 localhost 下开放陀螺仪与加速度计。页面与 WebSocket 同源，开启 HTTPS 即可同时满足两者。",
+        ["Web_HttpsEnableHint"] = "体感需要安全上下文：浏览器仅在 https:// 或 localhost 下开放陀螺仪与加速度计。内置自签名证书即可，无需域名；页面与 WebSocket 同源。",
         ["Web_HttpsHost"] = "访问域名",
         ["Web_HttpsHostHint"] = "必须与证书中的域名一致；其 DNS A 记录需指向本机内网地址（没有域名可用 DuckDNS 免费子域；使用 Cloudflare 时请关闭代理，仅 DNS）。",
         ["Web_HttpsCert"] = "证书文件（.pfx）",
@@ -376,6 +382,12 @@ internal static class Translations
         ["Web_TlsDnsFailed"] = "无法解析 {0}，请检查 DNS A 记录。",
         ["Web_TlsPortInvalid"] = "端口必须在 1 到 65535 之间。",
         ["Web_TlsServiceUnavailable"] = "网页手柄服务不可用。",
+        ["Web_HttpsToggle"] = "HTTPS（体感）",
+        ["Web_HttpsSelfSigned"] = "使用自签名证书（无需域名）",
+        ["Web_HttpsSelfSignedHint"] = "首次打开 https 地址时浏览器会提示「不安全」，点「高级 → 继续」即可。证书只对本机局域网地址有效，仅用于局域网加密。",
+        ["Web_HttpNoMotionHint"] = "HTTP 模式不提供体感（浏览器安全限制）；开启 HTTPS 即可使用陀螺仪。",
+        ["Web_TlsSelfSignedActive"] = "HTTPS（自签名）· 证书有效期至 {0}",
+        ["Web_TlsSelfSignedWarning"] = "自签名证书：手机首次打开时会提示「不安全」，请点「高级 → 继续」。",
     };
 
     public static readonly IReadOnlyDictionary<string, string> TraditionalChineseHongKong = new Dictionary<string, string>
@@ -532,7 +544,7 @@ internal static class Translations
         ["Web_HttpsButton"] = "HTTPS…",
         ["Web_HttpsTitle"] = "網頁手掣 HTTPS",
         ["Web_HttpsEnable"] = "透過 HTTPS 提供網頁手掣",
-        ["Web_HttpsEnableHint"] = "體感需要安全上下文：瀏覽器僅在 https:// 或 localhost 下開放陀螺儀與加速度計。頁面與 WebSocket 同源，開啟 HTTPS 即可同時滿足兩者。",
+        ["Web_HttpsEnableHint"] = "體感需要安全上下文：瀏覽器僅在 https:// 或 localhost 下開放陀螺儀與加速度計。內建自簽憑證即可，無需網域；頁面與 WebSocket 同源。",
         ["Web_HttpsHost"] = "存取網域",
         ["Web_HttpsHostHint"] = "必須與憑證中的網域一致；其 DNS A 記錄需指向本機內網位址（沒有網域可用 DuckDNS 免費子網域；使用 Cloudflare 時請關閉代理，僅 DNS）。",
         ["Web_HttpsCert"] = "憑證檔案（.pfx）",
@@ -558,6 +570,12 @@ internal static class Translations
         ["Web_TlsDnsFailed"] = "無法解析 {0}，請檢查 DNS A 記錄。",
         ["Web_TlsPortInvalid"] = "連接埠必須在 1 到 65535 之間。",
         ["Web_TlsServiceUnavailable"] = "網頁手掣服務不可用。",
+        ["Web_HttpsToggle"] = "HTTPS（體感）",
+        ["Web_HttpsSelfSigned"] = "使用自簽憑證（無需網域）",
+        ["Web_HttpsSelfSignedHint"] = "首次開啟 https 位址時瀏覽器會提示「不安全」，點「進階 → 繼續」即可。憑證只對本機內網位址有效，僅用於內網加密。",
+        ["Web_HttpNoMotionHint"] = "HTTP 模式不提供體感（瀏覽器安全限制）；開啟 HTTPS 即可使用陀螺儀。",
+        ["Web_TlsSelfSignedActive"] = "HTTPS（自簽）· 憑證有效至 {0}",
+        ["Web_TlsSelfSignedWarning"] = "自簽憑證：手機首次開啟時會提示「不安全」，請點「進階 → 繼續」。",
     };
 
     public static readonly IReadOnlyDictionary<string, string> TraditionalChineseTaiwan = new Dictionary<string, string>
@@ -714,7 +732,7 @@ internal static class Translations
         ["Web_HttpsButton"] = "HTTPS…",
         ["Web_HttpsTitle"] = "網頁手把 HTTPS",
         ["Web_HttpsEnable"] = "透過 HTTPS 提供網頁手把",
-        ["Web_HttpsEnableHint"] = "體感需要安全上下文：瀏覽器僅在 https:// 或 localhost 下開放陀螺儀與加速度計。頁面與 WebSocket 同源，開啟 HTTPS 即可同時滿足兩者。",
+        ["Web_HttpsEnableHint"] = "體感需要安全上下文：瀏覽器僅在 https:// 或 localhost 下開放陀螺儀與加速度計。內建自簽憑證即可，無需網域；頁面與 WebSocket 同源。",
         ["Web_HttpsHost"] = "存取網域",
         ["Web_HttpsHostHint"] = "必須與憑證中的網域一致；其 DNS A 記錄需指向本機內網位址（沒有網域可用 DuckDNS 免費子網域；使用 Cloudflare 時請關閉代理，僅 DNS）。",
         ["Web_HttpsCert"] = "憑證檔案（.pfx）",
@@ -740,6 +758,12 @@ internal static class Translations
         ["Web_TlsDnsFailed"] = "無法解析 {0}，請檢查 DNS A 記錄。",
         ["Web_TlsPortInvalid"] = "連接埠必須在 1 到 65535 之間。",
         ["Web_TlsServiceUnavailable"] = "網頁手把服務不可用。",
+        ["Web_HttpsToggle"] = "HTTPS（體感）",
+        ["Web_HttpsSelfSigned"] = "使用自簽憑證（無需網域）",
+        ["Web_HttpsSelfSignedHint"] = "首次開啟 https 位址時瀏覽器會提示「不安全」，點「進階 → 繼續」即可。憑證只對本機內網位址有效，僅用於內網加密。",
+        ["Web_HttpNoMotionHint"] = "HTTP 模式不提供體感（瀏覽器安全限制）；開啟 HTTPS 即可使用陀螺儀。",
+        ["Web_TlsSelfSignedActive"] = "HTTPS（自簽）· 憑證有效至 {0}",
+        ["Web_TlsSelfSignedWarning"] = "自簽憑證：手機首次開啟時會提示「不安全」，請點「進階 → 繼續」。",
     };
 
     public static readonly IReadOnlyDictionary<string, string> Russian = new Dictionary<string, string>
@@ -896,7 +920,7 @@ internal static class Translations
         ["Web_HttpsButton"] = "HTTPS…",
         ["Web_HttpsTitle"] = "Веб-контроллер HTTPS",
         ["Web_HttpsEnable"] = "Отдавать веб-контроллер по HTTPS",
-        ["Web_HttpsEnableHint"] = "Нужно для гироскопа: браузеры открывают датчики движения только в безопасном контексте (https:// или localhost). Страница и её WebSocket находятся на одном источнике, поэтому HTTPS решает оба случая.",
+        ["Web_HttpsEnableHint"] = "Для датчиков нужен безопасный контекст: браузеры открывают гироскоп и акселерометр только на https:// или localhost. Достаточно встроенного самоподписанного сертификата, домен не нужен. Страница и её WebSocket находятся на одном источнике.",
         ["Web_HttpsHost"] = "Доменное имя",
         ["Web_HttpsHostHint"] = "Должно совпадать с именем в сертификате. A-запись DNS должна указывать на локальный адрес этого ПК (DuckDNS подойдёт без домена; в Cloudflare отключите прокси, только DNS).",
         ["Web_HttpsCert"] = "Файл сертификата (.pfx)",
@@ -922,6 +946,12 @@ internal static class Translations
         ["Web_TlsDnsFailed"] = "Не удалось разрешить {0}. Проверьте A-запись DNS.",
         ["Web_TlsPortInvalid"] = "Порт должен быть от 1 до 65535.",
         ["Web_TlsServiceUnavailable"] = "Служба контроллера недоступна.",
+        ["Web_HttpsToggle"] = "HTTPS (датчики)",
+        ["Web_HttpsSelfSigned"] = "Использовать самоподписанный сертификат (домен не нужен)",
+        ["Web_HttpsSelfSignedHint"] = "При первом открытии https-адреса браузер предупредит, что соединение не защищено: выберите «Дополнительно → Перейти». Сертификат покрывает только локальные адреса этого ПК и не подтверждает личность.",
+        ["Web_HttpNoMotionHint"] = "В режиме HTTP датчики движения недоступны (ограничение браузера); включите HTTPS.",
+        ["Web_TlsSelfSignedActive"] = "HTTPS (самоподписанный) · сертификат действителен до {0}",
+        ["Web_TlsSelfSignedWarning"] = "Самоподписанный сертификат: при первом открытии телефон покажет предупреждение — выберите «Дополнительно → Перейти».",
     };
 
     public static readonly IReadOnlyDictionary<string, string> French = new Dictionary<string, string>
@@ -1078,7 +1108,7 @@ internal static class Translations
         ["Web_HttpsButton"] = "HTTPS…",
         ["Web_HttpsTitle"] = "Manette web HTTPS",
         ["Web_HttpsEnable"] = "Servir la manette web en HTTPS",
-        ["Web_HttpsEnableHint"] = "Nécessaire pour le capteur de mouvement : les navigateurs n'exposent le gyroscope et l'accéléromètre qu'en contexte sécurisé (https:// ou localhost). La page et son WebSocket partagent la même origine, donc HTTPS couvre les deux.",
+        ["Web_HttpsEnableHint"] = "Les capteurs exigent un contexte sécurisé : les navigateurs n'exposent le gyroscope et l'accéléromètre qu'en https:// ou localhost. Le certificat auto-signé intégré suffit, aucun domaine n'est nécessaire. La page et son WebSocket partagent la même origine.",
         ["Web_HttpsHost"] = "Nom de domaine",
         ["Web_HttpsHostHint"] = "Doit correspondre au nom du certificat. Son enregistrement DNS A doit pointer vers l'adresse locale de ce PC (DuckDNS est une option gratuite ; avec Cloudflare, désactivez le proxy, DNS seul).",
         ["Web_HttpsCert"] = "Fichier de certificat (.pfx)",
@@ -1104,5 +1134,11 @@ internal static class Translations
         ["Web_TlsDnsFailed"] = "Impossible de résoudre {0}. Vérifiez l'enregistrement DNS A.",
         ["Web_TlsPortInvalid"] = "Le port doit être compris entre 1 et 65535.",
         ["Web_TlsServiceUnavailable"] = "Le service de manette web n'est pas disponible.",
+        ["Web_HttpsToggle"] = "HTTPS (mouvement)",
+        ["Web_HttpsSelfSigned"] = "Utiliser un certificat auto-signé (sans domaine)",
+        ["Web_HttpsSelfSignedHint"] = "Le navigateur avertira que la connexion n'est pas privée à la première ouverture : choisissez « Avancé → Continuer ». Le certificat ne couvre que les adresses locales de ce PC et ne sert pas à vérifier une identité.",
+        ["Web_HttpNoMotionHint"] = "Le mode HTTP ne fournit pas les capteurs de mouvement (restriction du navigateur) ; activez HTTPS pour le gyroscope.",
+        ["Web_TlsSelfSignedActive"] = "HTTPS (auto-signé) · certificat valide jusqu'au {0}",
+        ["Web_TlsSelfSignedWarning"] = "Certificat auto-signé : le téléphone affiche un avertissement à la première ouverture ; choisissez « Avancé → Continuer ».",
     };
 }

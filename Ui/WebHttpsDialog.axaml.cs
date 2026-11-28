@@ -32,12 +32,14 @@ public partial class WebHttpsDialog : Window
         InitializeComponent();
 
         EnableCheck.IsChecked = settings.Enabled;
+        SelfSignedCheck.IsChecked = settings.UseSelfSigned;
         HostBox.Text = settings.HostName;
         CertBox.Text = settings.CertificatePath;
         PasswordBox.Text = settings.CertificatePassword;
         PortBox.Text = settings.Port.ToString();
 
         EnableCheck.IsCheckedChanged += (_, _) => UpdateEnabledState();
+        SelfSignedCheck.IsCheckedChanged += (_, _) => UpdateEnabledState();
         CancelButton.Click += (_, _) => Close();
         ApplyButton.Click += (_, _) => OnApply();
         BrowseButton.Click += async (_, _) => await BrowseAsync();
@@ -47,10 +49,9 @@ public partial class WebHttpsDialog : Window
     private void UpdateEnabledState()
     {
         var enabled = EnableCheck.IsChecked == true;
-        HostBox.IsEnabled = enabled;
-        CertBox.IsEnabled = enabled;
-        PasswordBox.IsEnabled = enabled;
-        BrowseButton.IsEnabled = enabled;
+        var custom = enabled && SelfSignedCheck.IsChecked != true;
+        CustomCertPanel.IsEnabled = custom;
+        BrowseButton.IsEnabled = custom;
     }
 
     private async System.Threading.Tasks.Task BrowseAsync()
@@ -77,6 +78,7 @@ public partial class WebHttpsDialog : Window
         var next = new WebHttpsSettings
         {
             Enabled = EnableCheck.IsChecked == true,
+            UseSelfSigned = SelfSignedCheck.IsChecked != false,
             HostName = (HostBox.Text ?? "").Trim(),
             CertificatePath = (CertBox.Text ?? "").Trim(),
             CertificatePassword = PasswordBox.Text ?? "",
@@ -107,6 +109,11 @@ public partial class WebHttpsDialog : Window
         if (settings.Port is < 1 or > 65535)
             return Localizer.Instance.Get("Web_TlsPortInvalid");
         if (!settings.Enabled)
+            return null;
+
+        // The generated certificate needs no input: every local IPv4 is an IP
+        // SAN and the warning page is expected.
+        if (settings.UseSelfSigned)
             return null;
 
         if (string.IsNullOrWhiteSpace(settings.HostName))

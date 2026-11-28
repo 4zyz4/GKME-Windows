@@ -8,11 +8,16 @@ using GKME.Localization;
 
 namespace GKME.Web;
 
-/// <summary>What the embedded host needs to serve TLS: the name on the
-/// certificate and the PKCS#12 file (with its optional password).
-/// <see cref="HostName"/> is also the host part of the advertised URL, because
-/// a certificate for a public name never matches a bare LAN IP.</summary>
-public sealed record WebTlsOptions(string HostName, string CertificatePath, string? Password);
+/// <summary>What the embedded host needs to serve TLS: the PKCS#12 file (with
+/// its optional password) and, for a publicly trusted certificate, the name it
+/// was issued for. <see cref="HostName"/> is also the host part of the
+/// advertised URL in that case.
+///
+/// <para><see cref="HostName"/> is null for the built-in self-signed
+/// certificate: the URL then follows the selected LAN address (the certificate
+/// carries every local IPv4 as an IP SAN), which is what the one-switch HTTPS
+/// mode uses.</para></summary>
+public sealed record WebTlsOptions(string? HostName, string CertificatePath, string? Password);
 
 /// <summary>A PKCS#12 split into the leaf (the one with the private key) and
 /// the certificates that have to travel with it. Android clients in particular

@@ -26,11 +26,19 @@ public sealed class AppSettings
 /// once: the page and its <c>/ws</c> endpoint stay same-origin.</para></summary>
 public sealed class WebHttpsSettings
 {
-    /// <summary>Requires <see cref="HostName"/> and <see cref="CertificatePath"/>.</summary>
+    /// <summary>Requires <see cref="HostName"/> and <see cref="CertificatePath"/>
+    /// when <see cref="UseSelfSigned"/> is false.</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>Name on the certificate, e.g. <c>pad.example.com</c>. Its DNS
-    /// A record must resolve to this PC's LAN address (DNS only, not proxied).</summary>
+    /// <summary>Generate and use a self-signed certificate for this PC's LAN
+    /// addresses. Nothing to install or configure; browsers show a one-time
+    /// "Advanced → Proceed" warning because the certificate is not publicly
+    /// trusted.</summary>
+    public bool UseSelfSigned { get; set; } = true;
+
+    /// <summary>Name on the certificate, e.g. <c>pad.example.com</c>. Only used
+    /// when <see cref="UseSelfSigned"/> is false. Its DNS A record must resolve
+    /// to this PC's LAN address (DNS only, not proxied).</summary>
     public string HostName { get; set; } = "";
 
     /// <summary>Listening port; the same one is used for HTTP and HTTPS.</summary>

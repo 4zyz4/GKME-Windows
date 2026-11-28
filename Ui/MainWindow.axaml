@@ -168,18 +168,27 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{DynamicResource WebController}" FontSize="14" FontWeight="SemiBold" />
-                            <Button Grid.Column="1" Content="{DynamicResource Web_HttpsButton}"
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <TextBlock Text="{DynamicResource WebController}" FontSize="14" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <CheckBox Grid.Column="1" Content="{DynamicResource Web_HttpsToggle}"
+                                      FontSize="11" Margin="8,0,4,0" VerticalAlignment="Center"
+                                      IsChecked="{Binding IsWebHttps, Mode=OneWay}"
+                                      Click="OnWebHttpsToggleClick" />
+                            <Button Grid.Column="2" Content="{DynamicResource Web_HttpsButton}"
                                     FontSize="11" Padding="8,3" MinHeight="24"
                                     Click="OnWebHttpsClick" />
                         </Grid>
 
-                        <TextBlock Text="{DynamicResource SelectInterface}" FontSize="11" Foreground="#9D9D9D" Margin="0,8,0,2"
+                        <TextBlock Text="{DynamicResource Web_HttpNoMotionHint}" FontSize="11" Foreground="#9D9D9D"
+                                   TextWrapping="Wrap" Margin="0,6,0,0"
                                    IsVisible="{Binding IsWebHttp}" />
+
+                        <TextBlock Text="{DynamicResource SelectInterface}" FontSize="11" Foreground="#9D9D9D" Margin="0,8,0,2"
+                                   IsVisible="{Binding ShowWebInterfacePicker}" />
                         <ComboBox Width="240" Height="28" FontSize="12" VerticalContentAlignment="Center"
                                   HorizontalAlignment="Left"
-                                  IsVisible="{Binding IsWebHttp}"
+                                  IsVisible="{Binding ShowWebInterfacePicker}"
                                   ItemsSource="{Binding WebInterfaces}"
                                   SelectedItem="{Binding SelectedWebInterface}"
                                   Classes="dark">

@@ -353,6 +353,31 @@ public partial class MainWindow : Window
         LogWindow.ShowWindow();
     }
 
+    /// <summary>Flips the transport between HTTP and the built-in self-signed
+    /// HTTPS. Uses Click rather than IsCheckedChanged so the initial binding and
+    /// the revert after a failed restart never trigger another restart.</summary>
+    private void OnWebHttpsToggleClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox box) return;
+        var enabled = box.IsChecked == true;
+
+        var settings = new SettingsStore().Load();
+        settings.WebHttps.Enabled = enabled;
+        // Keep a working custom certificate; fall back to the zero-setup mode
+        // when none was ever configured.
+        if (enabled && !settings.WebHttps.UseSelfSigned
+            && (string.IsNullOrWhiteSpace(settings.WebHttps.HostName)
+                || string.IsNullOrWhiteSpace(settings.WebHttps.CertificatePath)))
+        {
+            settings.WebHttps.UseSelfSigned = true;
+        }
+        new SettingsStore().Save(settings);
+
+        // On failure the view model re-reads the actual state, so the binding
+        // puts the checkbox back where it was.
+        _ = (Application.Current as App)?.RestartWebServer();
+    }
+
     /// <summary>Opens the HTTPS settings and restarts the web host when the
     /// user saves; a host that refuses to start keeps the dialog open with the
     /// reason instead of silently leaving the controller unreachable.</summary>

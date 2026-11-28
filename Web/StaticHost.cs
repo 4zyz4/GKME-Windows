@@ -143,7 +143,7 @@ public sealed class StaticHost : IDisposable
     private bool LoadCertificate()
     {
         var tls = _tls!;
-        if (string.IsNullOrWhiteSpace(tls.HostName))
+        if (tls.HostName is not null && string.IsNullOrWhiteSpace(tls.HostName))
         {
             LastError = Localizer.Instance.Get("Web_TlsHostRequired");
             return false;
@@ -171,7 +171,7 @@ public sealed class StaticHost : IDisposable
             _ssl = WebTls.ServerOptions(material);
             CertificateNotAfter = material.Leaf.NotAfter.ToLocalTime();
             _certificateStampUtc = File.GetLastWriteTimeUtc(tls.CertificatePath);
-            SetWarnings(WebTls.Describe(material.Leaf, tls.HostName));
+            SetWarnings(WebTls.Describe(material.Leaf, tls.HostName ?? ""));
             foreach (var warning in Warnings)
                 Log.Warn($"web TLS: {warning}");
             return true;
@@ -209,7 +209,7 @@ public sealed class StaticHost : IDisposable
             _ssl = WebTls.ServerOptions(certificate);
             CertificateNotAfter = certificate.Leaf.NotAfter.ToLocalTime();
             _certificateStampUtc = stamp;
-            SetWarnings(WebTls.Describe(certificate.Leaf, _tls.HostName));
+            SetWarnings(WebTls.Describe(certificate.Leaf, _tls.HostName ?? ""));
             Log.Info($"web TLS certificate reloaded (expires {certificate.Leaf.NotAfter:u})");
         }
         catch (Exception ex)

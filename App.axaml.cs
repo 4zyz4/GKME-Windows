@@ -268,12 +268,7 @@ public partial class App : Application
 
             var https = new SettingsStore().Load().WebHttps;
             var port = https.Port is >= 1 and <= 65535 ? https.Port : StaticHost.HttpPort;
-            var tls = https.Enabled
-                ? new WebTlsOptions(
-                    https.HostName.Trim(),
-                    https.CertificatePath.Trim(),
-                    string.IsNullOrEmpty(https.CertificatePassword) ? null : https.CertificatePassword)
-                : null;
+            var tls = https.Enabled ? CreateTlsOptions(https) : null;
 
             var webHost = new StaticHost(new BrowserBridge(_service), port: port, tls: tls);
             _webHost = webHost;
@@ -309,6 +304,33 @@ public partial class App : Application
     /// <summary>Rebuilds the advertised address from what the host is doing.</summary>
     private static WebAccessOptions Describe(StaticHost host) => new(
         host.Running, host.Https, host.TlsHost, host.Port, host.CertificateNotAfter, host.Warnings);
+
+    /// <summary>Builds the TLS settings for the two supported modes. The
+    /// self-signed mode generates its file on demand, so the only thing that can
+    /// fail there is disk access; the host reports that like any other load
+    /// error.</summary>
+    private static WebTlsOptions CreateTlsOptions(WebHttpsSettings settings)
+    {
+        if (!settings.UseSelfSigned)
+        {
+            return new WebTlsOptions(
+                settings.HostName.Trim(),
+                settings.CertificatePath.Trim(),
+                string.IsNullOrEmpty(settings.CertificatePassword) ? null : settings.CertificatePassword);
+        }
+
+        var path = SelfSignedCertificate.DefaultPath;
+        try
+        {
+            SelfSignedCertificate.Ensure(path, StaticHost.GetAllLocalAddresses());
+        }
+        catch (Exception ex)
+        {
+            // The host will fail to load the file and surface the reason.
+            Log.Error("self-signed certificate could not be generated", ex);
+        }
+        return new WebTlsOptions(null, path, null);
+    }
 
     /// <summary>Restarts the embedded host with the current settings.
     /// Returns null on success, otherwise the error to keep in the dialog.</summary>

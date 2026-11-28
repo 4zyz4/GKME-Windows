@@ -108,12 +108,19 @@ public sealed class WebAccess : INotifyPropertyChanged
     public bool HasHint => !string.IsNullOrEmpty(_hint);
     public bool HasWarning => !string.IsNullOrEmpty(_warning);
 
-    /// <summary>True when the controller is served over TLS: the interface
-    /// picker is then irrelevant because the URL follows the certificate.</summary>
+    /// <summary>True when the controller is served over TLS.</summary>
     public bool IsHttps => _options.Https;
 
-    /// <summary>True when the interface picker drives the advertised URL.</summary>
+    /// <summary>True when HTTPS uses the generated certificate: the URL follows
+    /// the selected LAN address instead of a certificate name.</summary>
+    public bool IsSelfSigned => _options.Https && string.IsNullOrWhiteSpace(_options.TlsHost);
+
+    /// <summary>True when the controller is served over plain HTTP.</summary>
     public bool IsHttp => _options.Running && !_options.Https;
+
+    /// <summary>True when the interface picker drives the advertised URL, which
+    /// is the case for HTTP and for the self-signed HTTPS mode.</summary>
+    public bool ShowInterfacePicker => _options.Running && string.IsNullOrWhiteSpace(_options.TlsHost);
 
     /// <summary>Populates the interface list and applies the transport the
     /// embedded host is actually running with.</summary>
@@ -134,6 +141,8 @@ public sealed class WebAccess : INotifyPropertyChanged
         OnPropertyChanged(nameof(Selected));
         OnPropertyChanged(nameof(IsHttps));
         OnPropertyChanged(nameof(IsHttp));
+        OnPropertyChanged(nameof(IsSelfSigned));
+        OnPropertyChanged(nameof(ShowInterfacePicker));
         Update();
     }
 
@@ -143,17 +152,13 @@ public sealed class WebAccess : INotifyPropertyChanged
         {
             // Nothing is listening: showing an address would be a lie. The card
             // still renders because it carries the failure reason.
-            Url = "";
-            Host = "";
-            QrCode = null;
-            Status = "";
-            Hint = "";
-            Warning = "";
+            Clear();
             return;
         }
 
         if (_options.Https && !string.IsNullOrWhiteSpace(_options.TlsHost))
         {
+            // A publicly trusted certificate: the certificate's name is the URL.
             var url = $"https://{_options.TlsHost}:{_options.Port}/";
             Url = url;
             Host = $"https://{_options.TlsHost}:{_options.Port}";
@@ -172,26 +177,46 @@ public sealed class WebAccess : INotifyPropertyChanged
         var address = _selected?.Address;
         if (string.IsNullOrEmpty(address))
         {
-            Url = "";
-            Host = "";
-            QrCode = null;
-            MarkDone();
+            Clear();
             return;
         }
 
-        var httpUrl = $"http://{address}:{_options.Port}/";
-        Url = httpUrl;
-        Host = $"http://{address}:{_options.Port}";
-        try { QrCode = QrCodeImage.Render(httpUrl); }
+        // HTTP, or the generated certificate whose IP SANs follow the interface.
+        var scheme = _options.Https ? "https" : "http";
+        var modeUrl = $"{scheme}://{address}:{_options.Port}/";
+        Url = modeUrl;
+        Host = $"{scheme}://{address}:{_options.Port}";
+        try { QrCode = QrCodeImage.Render(modeUrl); }
         catch { QrCode = null; }
-        MarkDone();
+        Hint = "";
 
-        void MarkDone()
+        if (_options.Https)
         {
-            Status = "";
-            Hint = "";
-            Warning = "";
+            // The one thing the user has to know about a self-signed cert.
+            var warnings = new List<string>(_options.Warnings)
+            {
+                Localizer.Instance.Get("Web_TlsSelfSignedWarning"),
+            };
+            Warning = string.Join("\n", warnings);
+            Status = _options.CertificateNotAfter is { } until
+                ? Localizer.Instance.Format("Web_TlsSelfSignedActive", until.ToString("yyyy-MM-dd"))
+                : "";
         }
+        else
+        {
+            Warning = "";
+            Status = "";
+        }
+    }
+
+    private void Clear()
+    {
+        Url = "";
+        Host = "";
+        QrCode = null;
+        Status = "";
+        Hint = "";
+        Warning = "";
     }
 
     /// <summary>Confirms that the certificate's name really points at this

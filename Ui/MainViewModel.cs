@@ -88,6 +88,12 @@ public class MainViewModel : INotifyPropertyChanged
                 case nameof(WebAccess.IsHttp):
                     OnPropertyChanged(nameof(IsWebHttp));
                     break;
+                case nameof(WebAccess.IsSelfSigned):
+                    OnPropertyChanged(nameof(IsWebSelfSigned));
+                    break;
+                case nameof(WebAccess.ShowInterfacePicker):
+                    OnPropertyChanged(nameof(ShowWebInterfacePicker));
+                    break;
                 default:
                     OnPropertyChanged(e.PropertyName);
                     break;
@@ -154,6 +160,12 @@ public class MainViewModel : INotifyPropertyChanged
 
     /// <summary>True while the page is served over plain HTTP.</summary>
     public bool IsWebHttp => _web.IsHttp;
+
+    /// <summary>True when HTTPS uses the generated certificate (no domain).</summary>
+    public bool IsWebSelfSigned => _web.IsSelfSigned;
+
+    /// <summary>True when the interface picker drives the advertised URL.</summary>
+    public bool ShowWebInterfacePicker => _web.ShowInterfacePicker;
 
     /// <summary>Certificate state (valid until …) when HTTPS is on.</summary>
     public string WebStatus => _web.Status;

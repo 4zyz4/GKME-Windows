@@ -148,68 +148,63 @@ AppImage 会在普通用户启动时通过 `pkexec` 重新执行自己以获得 
 
 ### 网页手柄 HTTPS（体感必需）
 
-浏览器只在**安全上下文**（`https://` 或 `localhost`）里开放 `DeviceMotion`，因此体感必须让页面走 HTTPS；同时 HTTPS 页面只能连 `wss://`，所以证书要配在电脑端，让页面和 `/ws` 仍然同源。开启后卡片里的地址与二维码会自动变成 `https://<域名>:37285/`，前端无需任何改动。
+浏览器只在**安全上下文**（`https://` 或 `localhost`）里开放 `DeviceMotion`，所以体感必须让页面走 HTTPS；同时 HTTPS 页面只能连 `wss://`，因此证书要配在电脑端，让页面和 `/ws` 仍然同源。
 
-证书只可能来自两种信任来源：**公共 CA 给域名签发的证书**，或**手机信任库里的根证书**。手机浏览器无法自动安装根证书，所以推荐用免费子域拿一张公共证书。
+#### 默认：自签名证书（零配置）
 
-#### 方式一：免费 DuckDNS 子域（没有域名时）
+打开主界面的「网页手柄」卡片，勾选标题旁的 **HTTPS（体感）**：
 
-1. 在 [DuckDNS](https://www.duckdns.org/) 登录并新建一个子域（例如 `gkme-pad`），复制页面上的 token。
-2. 下载 [win-acme](https://www.win-acme.com/) 2.2.x，解压到任意目录（例如 `C:\tools\win-acme\`）。
-3. 以**管理员身份**打开 PowerShell，运行仓库（或安装目录）里的脚本：
+- 程序为**本机所有局域网 IPv4 地址**生成一张自签名证书，保存在 `%LOCALAPPDATA%\GKME\https\self-signed.pfx`；IPv4 地址变化或临近过期时会自动重新生成；
+- 卡片地址与二维码变成 `https://192.168.x.x:37285/`，网卡选择仍然可用；
+- 手机首次打开时浏览器会提示「您的连接不是私密连接」，点 **高级 → 继续前往**（iOS：「显示详细信息 → 访问此网站」）即可。不需要安装证书，也不需要域名。
+
+关闭这个开关就回到 HTTP：页面照常可用，但**浏览器不提供体感**（卡片上会注明这一点）。
+
+> 自签名证书只证明「这台机器持有私钥」，不证明身份，仅用于局域网传输加密。Chrome 的证书例外通常按浏览器会话保留，重启浏览器后可能需要再点一次。
+
+#### 可选：公共证书（去掉每次的警告）
+
+如果不想每次点「继续」，或者要给其他人用，可以让浏览器默认信任证书。此时在「网页手柄 HTTPS…」对话框里取消勾选「使用自签名证书」，填写下面的域名 / PFX。
+
+1. **免费 DuckDNS 子域（没有域名时）**
+   在 [DuckDNS](https://www.duckdns.org/) 登录并新建一个子域（例如 `gkme-pad`），复制 token；下载 [win-acme](https://www.win-acme.com/) 2.2.x，然后以**管理员身份**运行：
 
    ```powershell
    cd <GKME 安装目录或仓库>\scripts
    .\duckdns-setup.ps1 -Name gkme-pad -Token <DuckDNS token> -Email <你的邮箱> -WinAcme C:\tools\win-acme\wacs.exe
    ```
 
-   脚本依次完成：
+   脚本会把 `gkme-pad.duckdns.org` 的 A 记录指向本机内网地址、把 token 存到 `%ProgramData%\GKME\duckdns-token.txt`，再用 win-acme 走 DNS-01 签发证书并导出到 `%ProgramData%\GKME\web.pfx`，最后打印域名、PFX 路径、密码与端口。只想先验证 DNS 可加 `-SkipCertificate`。
 
-   - 把 `gkme-pad.duckdns.org` 的 **A 记录**指向本机内网地址；
-   - 把 DuckDNS token 写到 `%ProgramData%\GKME\duckdns-token.txt`（续期任务以 SYSTEM 运行，用户目录它读不到）；
-   - 用 win-acme 走 **DNS-01** 签发证书，导出到 `%ProgramData%\GKME\web.pfx`；
-   - 打印域名、PFX 路径、密码与端口，直接照抄进 GKME。
+   续期由 win-acme 的计划任务完成；PFX 更新后 GKME 会自动重载（约 10 秒内）。续期配置记录了 `scripts\duckdns-acme.cmd` 的路径，不要移动或删除它。
 
-   只想先确认 DNS 是否可用时，加 `-SkipCertificate`。
-
-4. 打开 GKME →「连接 → 网页手柄 HTTPS…」，填入脚本打印的值，保存并重启。
-5. 手机打开卡片上的 `https://gkme-pad.duckdns.org:37285/`（或直接扫码）。
-
-续期由 win-acme 注册的计划任务完成；PFX 更新后 GKME 会自动重新加载（约 10 秒内），不需要重启。win-acme 的续期配置里记录了 `scripts\duckdns-acme.cmd` 的路径，请不要移动或删除它；升级到新安装目录后，用 `wacs.exe --list` 确认续期项仍指向存在的脚本。
-
-> DuckDNS 的 TXT 记录对本域下所有子子域生效，正好满足 `_acme-challenge` 的要求，脚本就是利用这一点（`scripts\duckdns-acme.cmd` 是 win-acme 的 DNS-01 回调，`.ps1` 被包一层以避开执行策略限制）。
-
-如果 DuckDNS 返回非 `OK`，或解析器过滤私有地址：在路由器上把该域名静态解析到本机内网地址、公网记录保持默认即可；也可以改用下面的自有域名方式。
-
-#### 方式二：自有域名（任意 DNS 服务商）
-
-1. 在任意 DNS 服务商为子域建一条 **A 记录**，指向电脑的**局域网地址**，例如 `pad.example.com → 192.168.1.5`。使用 Cloudflare 时必须关闭代理（灰云，DNS only），否则解析到的是公网入口而不是本机。
-2. 用 **DNS-01** 验证签发证书（A 记录指向内网，HTTP-01 无法回源）。win-acme 内置 Cloudflare / Route53 / 阿里云等验证插件；其他服务商可用 `--validation script` 调用其 API，或直接复用本仓库的 DuckDNS 回调思路。
-3. 若证书是 PEM 形式（certbot / lego / acme.sh 的产物），用 OpenSSL 转成 PFX：
+2. **自有域名（任意 DNS 服务商）**
+   为子域建一条指向电脑**局域网地址**的 A 记录（Cloudflare 需关闭代理，灰云 DNS only）；用 DNS-01 签发证书（win-acme 支持 Cloudflare / Route53 / 阿里云等）。PEM 证书转 PFX：
 
    ```bash
    openssl pkcs12 -export -out web.pfx -inkey privkey.pem -in fullchain.pem -passout pass:你的密码
    ```
 
-   Windows 上可用 Git for Windows 自带的 `openssl`，也可以直接在签发证书的服务器上转好再复制过来。
+3. 然后在对话框中填写域名、PFX 路径与密码，保存并重启。
 
 #### 在 GKME 中启用
 
 1. 菜单「连接 → 网页手柄 HTTPS…」，或点网页卡片右上角的 **HTTPS…**；
-2. 勾选启用，填写域名、PFX 路径、密码与端口（默认沿用 `37285`）；
-3. 点「保存并重启」。保存时会先校验证书能否加载、是否包含私钥、是否匹配域名、是否已过期，任何一项不通过都会留在对话框里提示原因。
+2. 勾选启用；默认「使用自签名证书」，也可以取消勾选后填写自定义证书；
+3. 点「保存并重启」。保存时会校验证书能否加载、是否包含私钥、是否匹配域名、是否已过期，不通过会留在对话框里提示原因。
 
-卡片会显示证书有效期、域名解析结果与警告：
+卡片会显示证书状态与警告：
 
-- ✓ `gkme-pad.duckdns.org 已解析到本机（192.168.1.5）` —— 可以直接扫码；
-- ⚠ `解析到 x.x.x.x，不是本机` —— A 记录写错了，或（Cloudflare）开着了代理；
-- ⚠ 证书即将过期 / 已过期 / 域名不匹配 —— 续期或重新签发后**无需重启**，内嵌服务会在下次连接时自动重新加载证书文件（最多延迟约 10 秒）。
+- `HTTPS（自签名）· 证书有效期至 …`，并提示首次访问需要点「高级 → 继续」；
+- 自定义证书模式还会显示域名解析结果（`已解析到本机` / `不是本机`）；
+- 证书即将过期 / 已过期 / 域名不匹配 —— 续期或重新签发后**无需重启**，内嵌服务会在下次连接时自动重新加载证书文件（最多延迟约 10 秒）。
 
 注意事项：
 
-- 手机必须能通过该域名解析到内网地址；部分公共 DNS（开启 DNS rebinding 防护的解析器）会过滤私有 IP，此时改用路由器/运营商 DNS，或在路由器上做静态解析。
 - 端口 `37285` 不变，Windows 防火墙沿用已有规则；若改端口需要放行新端口。
-- 证书与 DuckDNS token 不要提交进仓库，也不要放进安装目录；脚本会把 `%ProgramData%\GKME\` 下的 token 与 PFX 限制为 SYSTEM / Administrators 可读。
+- 自签名证书只覆盖**程序启动时**的本机 IPv4 地址；换了网卡或 DHCP 分配了新地址后，重启一次 GKME 即可让证书补齐。
+- 手机必须能解析自定义证书的域名；部分公共 DNS 会过滤私有 IP，此时改用路由器/运营商 DNS，或在路由器上做静态解析。
+- 证书、PFX 与 DuckDNS token 不要提交进仓库，也不要放进安装目录；脚本会把 `%ProgramData%\GKME\` 下的 token 与 PFX 限制为 SYSTEM / Administrators 可读。
 
 ---
 
