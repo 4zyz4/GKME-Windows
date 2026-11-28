@@ -67,3 +67,7 @@ platform-tools/linux/adb -text
 # Shell scripts are executed by WSL/Linux; a CRLF checkout makes bash fail on
 # the shebang and on every line, so they always keep LF.
 *.sh text eol=lf
+
+# Batch files are executed by cmd.exe, which expects CRLF line endings.
+*.cmd text eol=crlf
+*.bat text eol=crlf
