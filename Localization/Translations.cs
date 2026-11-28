@@ -196,10 +196,10 @@ internal static class Translations
         ["Web_TlsServiceUnavailable"] = "The controller service is not available.",
         ["Web_HttpsToggle"] = "HTTPS (motion)",
         ["Web_HttpsSelfSigned"] = "Use a self-signed certificate (no domain needed)",
-        ["Web_HttpsSelfSignedHint"] = "The browser warns that the connection is not private the first time; choose Advanced → Proceed. The certificate only covers this PC's LAN addresses and is not an identity check.",
+        ["Web_HttpsSelfSignedHint"] = "The browser warns that the connection is not private the first time; choose Advanced → Proceed to 192.168.x.x (unsafe). The certificate only covers this PC's LAN addresses and is not an identity check.",
         ["Web_HttpNoMotionHint"] = "HTTP mode has no motion input (browser security restriction); enable HTTPS to use the gyroscope.",
         ["Web_TlsSelfSignedActive"] = "HTTPS (self-signed) · certificate valid until {0}",
-        ["Web_TlsSelfSignedWarning"] = "Self-signed certificate: the phone shows a warning on first visit; choose Advanced → Proceed.",
+        ["Web_TlsSelfSignedWarning"] = "Self-signed certificate: on the first visit choose Advanced → Proceed to 192.168.x.x (unsafe).",
     };
 
     public static readonly IReadOnlyDictionary<string, string> SimplifiedChinese = new Dictionary<string, string>
@@ -384,10 +384,10 @@ internal static class Translations
         ["Web_TlsServiceUnavailable"] = "网页手柄服务不可用。",
         ["Web_HttpsToggle"] = "HTTPS（体感）",
         ["Web_HttpsSelfSigned"] = "使用自签名证书（无需域名）",
-        ["Web_HttpsSelfSignedHint"] = "首次打开 https 地址时浏览器会提示「不安全」，点「高级 → 继续」即可。证书只对本机局域网地址有效，仅用于局域网加密。",
+        ["Web_HttpsSelfSignedHint"] = "首次打开 https 地址时浏览器会提示「不安全」，点「高级 → 继续访问 192.168.x.x（不安全）」即可。证书只对本机局域网地址有效，仅用于局域网加密。",
         ["Web_HttpNoMotionHint"] = "HTTP 模式不提供体感（浏览器安全限制）；开启 HTTPS 即可使用陀螺仪。",
         ["Web_TlsSelfSignedActive"] = "HTTPS（自签名）· 证书有效期至 {0}",
-        ["Web_TlsSelfSignedWarning"] = "自签名证书：手机首次打开时会提示「不安全」，请点「高级 → 继续」。",
+        ["Web_TlsSelfSignedWarning"] = "自签名证书：手机首次打开时请点「高级 → 继续访问 192.168.x.x（不安全）」。",
     };
 
     public static readonly IReadOnlyDictionary<string, string> TraditionalChineseHongKong = new Dictionary<string, string>
@@ -572,10 +572,10 @@ internal static class Translations
         ["Web_TlsServiceUnavailable"] = "網頁手掣服務不可用。",
         ["Web_HttpsToggle"] = "HTTPS（體感）",
         ["Web_HttpsSelfSigned"] = "使用自簽憑證（無需網域）",
-        ["Web_HttpsSelfSignedHint"] = "首次開啟 https 位址時瀏覽器會提示「不安全」，點「進階 → 繼續」即可。憑證只對本機內網位址有效，僅用於內網加密。",
+        ["Web_HttpsSelfSignedHint"] = "首次開啟 https 位址時瀏覽器會提示「不安全」，點「進階 → 繼續前往 192.168.x.x（不安全）」即可。憑證只對本機內網位址有效，僅用於內網加密。",
         ["Web_HttpNoMotionHint"] = "HTTP 模式不提供體感（瀏覽器安全限制）；開啟 HTTPS 即可使用陀螺儀。",
         ["Web_TlsSelfSignedActive"] = "HTTPS（自簽）· 憑證有效至 {0}",
-        ["Web_TlsSelfSignedWarning"] = "自簽憑證：手機首次開啟時會提示「不安全」，請點「進階 → 繼續」。",
+        ["Web_TlsSelfSignedWarning"] = "自簽憑證：手機首次開啟時請點「進階 → 繼續前往 192.168.x.x（不安全）」。",
     };
 
     public static readonly IReadOnlyDictionary<string, string> TraditionalChineseTaiwan = new Dictionary<string, string>
@@ -760,10 +760,10 @@ internal static class Translations
         ["Web_TlsServiceUnavailable"] = "網頁手把服務不可用。",
         ["Web_HttpsToggle"] = "HTTPS（體感）",
         ["Web_HttpsSelfSigned"] = "使用自簽憑證（無需網域）",
-        ["Web_HttpsSelfSignedHint"] = "首次開啟 https 位址時瀏覽器會提示「不安全」，點「進階 → 繼續」即可。憑證只對本機內網位址有效，僅用於內網加密。",
+        ["Web_HttpsSelfSignedHint"] = "首次開啟 https 位址時瀏覽器會提示「不安全」，點「進階 → 繼續前往 192.168.x.x（不安全）」即可。憑證只對本機內網位址有效，僅用於內網加密。",
         ["Web_HttpNoMotionHint"] = "HTTP 模式不提供體感（瀏覽器安全限制）；開啟 HTTPS 即可使用陀螺儀。",
         ["Web_TlsSelfSignedActive"] = "HTTPS（自簽）· 憑證有效至 {0}",
-        ["Web_TlsSelfSignedWarning"] = "自簽憑證：手機首次開啟時會提示「不安全」，請點「進階 → 繼續」。",
+        ["Web_TlsSelfSignedWarning"] = "自簽憑證：手機首次開啟時請點「進階 → 繼續前往 192.168.x.x（不安全）」。",
     };
 
     public static readonly IReadOnlyDictionary<string, string> Russian = new Dictionary<string, string>
@@ -948,10 +948,10 @@ internal static class Translations
         ["Web_TlsServiceUnavailable"] = "Служба контроллера недоступна.",
         ["Web_HttpsToggle"] = "HTTPS (датчики)",
         ["Web_HttpsSelfSigned"] = "Использовать самоподписанный сертификат (домен не нужен)",
-        ["Web_HttpsSelfSignedHint"] = "При первом открытии https-адреса браузер предупредит, что соединение не защищено: выберите «Дополнительно → Перейти». Сертификат покрывает только локальные адреса этого ПК и не подтверждает личность.",
+        ["Web_HttpsSelfSignedHint"] = "При первом открытии https-адреса браузер предупредит, что соединение не защищено: выберите «Дополнительно → Перейти на 192.168.x.x (небезопасно)». Сертификат покрывает только локальные адреса этого ПК и не подтверждает личность.",
         ["Web_HttpNoMotionHint"] = "В режиме HTTP датчики движения недоступны (ограничение браузера); включите HTTPS.",
         ["Web_TlsSelfSignedActive"] = "HTTPS (самоподписанный) · сертификат действителен до {0}",
-        ["Web_TlsSelfSignedWarning"] = "Самоподписанный сертификат: при первом открытии телефон покажет предупреждение — выберите «Дополнительно → Перейти».",
+        ["Web_TlsSelfSignedWarning"] = "Самоподписанный сертификат: при первом открытии выберите «Дополнительно → Перейти на 192.168.x.x (небезопасно)».",
     };
 
     public static readonly IReadOnlyDictionary<string, string> French = new Dictionary<string, string>
@@ -1136,9 +1136,9 @@ internal static class Translations
         ["Web_TlsServiceUnavailable"] = "Le service de manette web n'est pas disponible.",
         ["Web_HttpsToggle"] = "HTTPS (mouvement)",
         ["Web_HttpsSelfSigned"] = "Utiliser un certificat auto-signé (sans domaine)",
-        ["Web_HttpsSelfSignedHint"] = "Le navigateur avertira que la connexion n'est pas privée à la première ouverture : choisissez « Avancé → Continuer ». Le certificat ne couvre que les adresses locales de ce PC et ne sert pas à vérifier une identité.",
+        ["Web_HttpsSelfSignedHint"] = "Le navigateur avertira que la connexion n'est pas privée à la première ouverture : choisissez « Avancé → Continuer vers 192.168.x.x (non sécurisé) ». Le certificat ne couvre que les adresses locales de ce PC et ne sert pas à vérifier une identité.",
         ["Web_HttpNoMotionHint"] = "Le mode HTTP ne fournit pas les capteurs de mouvement (restriction du navigateur) ; activez HTTPS pour le gyroscope.",
         ["Web_TlsSelfSignedActive"] = "HTTPS (auto-signé) · certificat valide jusqu'au {0}",
-        ["Web_TlsSelfSignedWarning"] = "Certificat auto-signé : le téléphone affiche un avertissement à la première ouverture ; choisissez « Avancé → Continuer ».",
+        ["Web_TlsSelfSignedWarning"] = "Certificat auto-signé : à la première ouverture, choisissez « Avancé → Continuer vers 192.168.x.x (non sécurisé) ».",
     };
 }
