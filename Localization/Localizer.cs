@@ -46,8 +46,14 @@ public sealed class Localizer : INotifyPropertyChanged
 
     public string this[string key] => Get(key);
 
-    public string Get(string key) =>
-        Translations.Get(_effectiveLanguage).TryGetValue(key, out var value) ? value : key;
+    /// <summary>Looks the key up in the active language, then falls back to
+    /// English, and only then to the raw key.</summary>
+    public string Get(string key)
+    {
+        if (Translations.Get(_effectiveLanguage).TryGetValue(key, out var value))
+            return value;
+        return Translations.English.TryGetValue(key, out var fallback) ? fallback : key;
+    }
 
     public string Format(string key, params object[] args)
     {
@@ -76,6 +82,10 @@ public sealed class Localizer : INotifyPropertyChanged
     public ResourceDictionary BuildResourceDictionary()
     {
         var dictionary = new ResourceDictionary();
+        // Start from the English fallback so no key ever goes missing, then
+        // overlay the active language on top.
+        foreach (var pair in Translations.English)
+            dictionary[pair.Key] = pair.Value;
         foreach (var pair in Translations.Get(_effectiveLanguage))
             dictionary[pair.Key] = pair.Value;
         return dictionary;

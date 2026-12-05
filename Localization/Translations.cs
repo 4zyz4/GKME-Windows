@@ -4,14 +4,16 @@ namespace GKME.Localization;
 
 internal static class Translations
 {
+    /// <summary>Fallback language for unknown values: English.</summary>
     public static IReadOnlyDictionary<string, string> Get(AppLanguage language) => language switch
     {
         AppLanguage.English => English,
+        AppLanguage.SimplifiedChinese => SimplifiedChinese,
         AppLanguage.TraditionalChineseHongKong => TraditionalChineseHongKong,
         AppLanguage.TraditionalChineseTaiwan => TraditionalChineseTaiwan,
         AppLanguage.Russian => Russian,
         AppLanguage.French => French,
-        _ => SimplifiedChinese,
+        _ => English,
     };
 
     public static readonly IReadOnlyDictionary<string, string> English = new Dictionary<string, string>
