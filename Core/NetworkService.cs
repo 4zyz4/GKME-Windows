@@ -131,9 +131,11 @@ public class NetworkService : IDisposable
 
             PatchTimeoutScale(_gkContext);
 
-            // Always ensure the SDK's embedded driver version is deployed.
-            // InstallDriver() has a same-version fast path (~40-60 ms) and only
-            // runs the full pipeline when the installed driver actually differs.
+            // The Windows installer pre-installs the SDK's bundled driver, so
+            // this is normally just a fast verify-and-repair probe. When the
+            // transport is missing or unusable it throws and the catch below
+            // raises the in-app install prompt, which installs the same
+            // embedded package.
             Log.Info($"InitializeHidMaestro: {loaded} profiles, usbip backend available={GKContext.IsUsbipBackendAvailable}");
             _gkContext.InstallDriver();
 

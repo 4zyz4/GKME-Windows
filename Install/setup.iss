@@ -104,6 +104,21 @@ Name: "{group}\GKME"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\ic
 Name: "{autodesktop}\GKME"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"
 Name: "{group}\Uninstall GKME"; Filename: "{uninstallexe}"; IconFilename: "{app}\icon.ico"
 
+[Run]
+; GKME embeds the signed usbip-win2 UDE host controller package (through the
+; GKMD sources it compiles in). Install it here, while Setup is already
+; elevated, so a fresh install never has to stop at the in-app "USB/IP
+; required" prompt. The command is idempotent and only repairs/refreshes an
+; existing transport. 3010 (reboot required) is ignored here on purpose: the
+; app surfaces the reboot prompt on its next launch.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-usbip"; StatusMsg: "正在安装 USB/IP 驱动（usbip-win2）..."; Flags: runhidden waituntilterminated logoutput; Check: IsAdminInstallMode
+
+[UninstallRun]
+; Remove the UDE driver GKME installed (and only that one: GKMD's uninstall
+; path checks its own install record and leaves another program's usbip-win2
+; package alone). [UninstallRun] runs before the uninstaller deletes {app}.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall-usbip"; RunOnceId: "RemoveUsbipDriver"; Flags: runhidden waituntilterminated logoutput skipifdoesntexist; Check: IsAdminInstallMode
+
 [Code]
 const
   MyAppName = 'GKME';

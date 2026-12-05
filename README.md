@@ -43,7 +43,7 @@
 
 | 平台 | 虚拟主机控制器 | 说明 |
 |------|----------------|------|
-| Windows 10 / 11（x64 / ARM64） | [usbip-win2](https://github.com/vadimgrn/usbip-win2) | 通过应用清单申请管理员权限；缺少驱动时内嵌官方安装包并按需安装 |
+| Windows 10 / 11（x64 / ARM64） | [usbip-win2](https://github.com/vadimgrn/usbip-win2) | 通过应用清单申请管理员权限；安装包会预装内嵌的签名驱动，运行中缺失或损坏时仍可在应用内按需修复 |
 | Linux（主线内核 4.x+，x64 / ARM64） | 内核自带 `vhci_hcd`（USB/IP） | 挂载虚拟设备写入 root 所有的 sysfs 属性，因此需要 root 权限 |
 
 虚拟设备引擎 [GKMD](../GKMD) 以源码方式编译进同一个 NativeAOT 映像，Windows 与 Linux 共用同一套设备实现，只是换成各自的主机控制器后端。
@@ -93,7 +93,7 @@
 | **多语言界面** | 跟随系统 / English / 简体中文 / 繁體中文（香港）/ 繁體中文（台灣）/ Русский / Français |
 | **托盘常驻** | 关闭窗口隐藏到托盘而不是退出；Linux 下先检查 StatusNotifier 宿主，没有宿主时直接退出，避免窗口再也找不回来 |
 | **单实例** | 检测到发现端口已被占用时提示「GKME 已在运行」，避免两个实例互相抢设备 |
-| **驱动按需安装** | Windows 缺少或需要升级 USB/IP 驱动时弹出提示并调用内嵌安装包；Linux 直接或经 `pkexec` 执行 `modprobe vhci_hcd` 加载内核模块 |
+| **驱动预装与修复** | Windows 安装时直接安装内嵌的 usbip-win2 UDE 驱动，卸载时一并删除；运行中缺失或损坏时弹出提示并从内嵌驱动包修复。Linux 直接或经 `pkexec` 执行 `modprobe vhci_hcd` 加载内核模块 |
 | **帮助菜单** | 帮助菜单下包含「关于」与「显示日志窗口」 |
 | **关于页** | 连接方式、开源项目、GPLv3 协议全文、检查更新、作者与赞助入口 |
 | **更新检查** | 每 3 天通过 GitHub Releases API 静默检查一次新版本；发现更新时提示可前往官网下载，也可关闭该版本的提示（关于页可随时手动检查） |
@@ -117,10 +117,10 @@
 
 ### Windows
 
-1. 安装并运行 GKME（会请求管理员权限）；
+1. 安装并运行 GKME（会请求管理员权限；安装包会同时安装 USB/IP 驱动）；
 2. 手机安装 [GKME](https://github.com/4zyz4/GKME) 并启动服务，与电脑连入同一局域网；
 3. 电脑端会自动出现设备卡片，选择手柄型号后点击「连接」；
-4. 首次创建虚拟手柄时若提示缺少 USB/IP 传输，按提示点「安装」，必要时重启电脑；
+4. 如果安装或运行时提示需要重启，重启电脑后再连接；驱动缺失或损坏时应用内也可点击「安装」修复；
 5. 打开游戏，手柄即可被识别。
 
 ### Linux
@@ -182,7 +182,7 @@ AppImage 会在普通用户启动时通过 `pkexec` 重新执行自己以获得 
 | Linux x64 | `GKME-v<版本>-linux-x64.AppImage` |
 | Linux ARM64 | `GKME-v<版本>-linux-arm64.AppImage` |
 
-Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，并把随包分发的第三方协议文本放在安装目录的 `licenses\` 下。AppImage 无需安装，赋予可执行权限后直接运行。
+Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，安装时预装内嵌的 usbip-win2 驱动，卸载时删除由 GKME 安装的驱动（其他程序安装的驱动不会被误删），并把随包分发的第三方协议文本放在安装目录的 `licenses\` 下。AppImage 无需安装，赋予可执行权限后直接运行。
 
 ---
 
@@ -382,4 +382,4 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | WenQuanYi Micro Hei | Apache-2.0 | Linux 缺少系统 CJK 字体时的回退字体，见 `Assets/Fonts/LICENSE-WQY-MicroHei.txt` |
 | AppImage type-2 runtime | MIT | 置于 Linux AppImage 载荷之前，见 `ThirdParty/AppImage/LICENSE` |
 | Android platform-tools（adb） | Apache-2.0 | USB 模式的随包 adb，见 `platform-tools/NOTICE.txt` |
-| usbip-win2 安装包 | BSD-2-Clause | Windows 虚拟主机控制器驱动，安装后见 `licenses\USBIP-WIN2-LICENSE.txt` |
+| usbip-win2 驱动包 | BSD-2-Clause | Windows 虚拟主机控制器驱动（UDE inf/sys/cat 与 root-hub filter），安装后见 `licenses\USBIP-WIN2-LICENSE.txt` |

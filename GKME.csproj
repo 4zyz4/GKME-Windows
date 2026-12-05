@@ -126,8 +126,12 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(GkmeIsWindows)' == 'true'">
-    <EmbeddedResource Include="..\GKMD\Resources\USBip-0.9.8.1-$(UsbipPayloadArch).exe">
-      <LogicalName>GKMD.Resources.USBip-0.9.8.1-$(UsbipPayloadArch).exe</LogicalName>
+    <!-- GKMD 4.12 stopped shipping the vendor installers and embeds the
+         signed usbip-win2 payload itself: the host controller UDE inf/sys/cat
+         plus the root-hub filter. GKME compiles the GKMD sources into its own
+         assembly, so it has to carry the same manifest resource names. -->
+    <EmbeddedResource Include="..\GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_ude.inf;..\GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_ude.sys;..\GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_ude.cat;..\GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_filter.sys">
+      <LogicalName>GKMD.Usbip.$(UsbipPayloadArch).%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 

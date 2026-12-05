@@ -5,14 +5,30 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media;
 using GKME.Core;
 using GKME.Localization;
+using GKMD;
+using GKMD.Internal.Usbip;
 
 namespace GKME;
 
 class Program
 {
+    // Exit codes for the installer's one-shot driver commands. 3010 is
+    // ERROR_SUCCESS_REBOOT_REQUIRED, the Windows Installer convention a
+    // setup ran process reports when it finished but needs a restart.
+    private const int ExitSuccess = 0;
+    private const int ExitFailure = 1;
+    private const int ExitRebootRequired = 3010;
+
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
+        // The Windows installer drives the bundled usbip-win2 UDE driver
+        // through these two commands: install it during setup, remove it on
+        // uninstall. Handle them before any Avalonia initialisation so the
+        // process stays headless and exits with a plain status code.
+        if (TryRunUsbipMaintenance(args, out int maintenanceExitCode))
+            return maintenanceExitCode;
+
         var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "?";
         Log.StartupBanner("GKME", version);
 
@@ -54,8 +70,60 @@ class Program
             catch { }
         };
 
-        BuildAvaloniaApp()
+        return BuildAvaloniaApp()
             .StartWithClassicDesktopLifetime(args);
+    }
+
+    /// <summary>Handles the installer-only <c>--install-usbip</c> and
+    /// <c>--uninstall-usbip</c> switches. Returns false for a normal launch.
+    /// The driver work is GKMD's own install/removal path, so it records what
+    /// GKME installed and an uninstall never removes a usbip-win2 package that
+    /// another program brought.</summary>
+    private static bool TryRunUsbipMaintenance(string[] args, out int exitCode)
+    {
+        exitCode = ExitSuccess;
+        if (!OperatingSystem.IsWindows() || args.Length == 0)
+            return false;
+
+        string command = args[0].Trim().ToLowerInvariant();
+        if (command != "--install-usbip" && command != "--uninstall-usbip")
+            return false;
+
+        void Progress(string message) =>
+            Log.Info($"usbip maintenance: {message}");
+
+        try
+        {
+            if (command == "--install-usbip")
+                GKContext.InstallUsbipBackend(Progress);
+            else
+                GKContext.UninstallUsbipBackend(Progress, force: true);
+
+            exitCode = ExitSuccess;
+        }
+        catch (UsbipRebootRequiredException ex)
+        {
+            Progress(ex.Message);
+            exitCode = ExitRebootRequired;
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"usbip maintenance: {command} failed", ex);
+
+            // InstallUsbipBackend reports a pending restart as a plain
+            // InvalidOperationException; the status probe is the reliable
+            // verdict there.
+            exitCode = NeedsReboot() ? ExitRebootRequired : ExitFailure;
+        }
+
+        Log.Info($"usbip maintenance: {command} -> exit {exitCode}");
+        return true;
+    }
+
+    private static bool NeedsReboot()
+    {
+        try { return GKContext.GetUsbipBackendStatus().NeedsReboot; }
+        catch { return false; }
     }
 
     public static AppBuilder BuildAvaloniaApp()
