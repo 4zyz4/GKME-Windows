@@ -62,8 +62,12 @@ VersionInfoVersion={#MyAppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode={#Install64Arch}
+; USB/IP 驱动安装需要管理员权限，因此不再提供“仅为我安装”的
+; 非提权模式；任何安装都会先经过 UAC 提权。
 PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=dialog
+; 驱动安装/卸载排障：始终在 %TEMP% 生成 Setup / Uninstall 日志。
+SetupLogging=yes
+UninstallLogging=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=yes
 DisableDirPage=no
@@ -109,15 +113,16 @@ Name: "{group}\Uninstall GKME"; Filename: "{uninstallexe}"; IconFilename: "{app}
 ; GKMD sources it compiles in). Install it here, while Setup is already
 ; elevated, so a fresh install never has to stop at the in-app "USB/IP
 ; required" prompt. The command is idempotent and only repairs/refreshes an
-; existing transport. 3010 (reboot required) is ignored here on purpose: the
-; app surfaces the reboot prompt on its next launch.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-usbip"; StatusMsg: "正在安装 USB/IP 驱动（usbip-win2）..."; Flags: runhidden waituntilterminated logoutput; Check: IsAdminInstallMode
+; existing transport. [Run] cannot inspect the exit code, so the finished
+; page probes the transport again with --usbip-status and reports a pending
+; reboot or a failed install.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-usbip"; StatusMsg: "正在安装 USB/IP 驱动（usbip-win2）..."; Flags: runhidden waituntilterminated logoutput
 
 [UninstallRun]
 ; Remove the UDE driver GKME installed (and only that one: GKMD's uninstall
 ; path checks its own install record and leaves another program's usbip-win2
 ; package alone). [UninstallRun] runs before the uninstaller deletes {app}.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall-usbip"; RunOnceId: "RemoveUsbipDriver"; Flags: runhidden waituntilterminated logoutput skipifdoesntexist; Check: IsAdminInstallMode
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall-usbip"; RunOnceId: "RemoveUsbipDriver"; Flags: runhidden waituntilterminated logoutput skipifdoesntexist
 
 [Code]
 const
@@ -260,6 +265,24 @@ begin
   CreateInfoPage;
 end;
 
+function InitializeSetup: Boolean;
+begin
+  Result := IsAdmin;
+  if not Result then
+    MsgBox('安装 USB/IP 驱动需要管理员权限。请以管理员身份重新运行安装程序。',
+           mbError, MB_OK);
+end;
+
+function CheckUsbipDriver: Integer;
+var
+  ResultCode: Integer;
+begin
+  Result := -1;
+  if Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--usbip-status', '',
+          SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := ResultCode;
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
@@ -268,6 +291,8 @@ begin
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
+var
+  UsbipStatus: Integer;
 begin
   if CurPageID = wpFinished then
   begin
@@ -277,5 +302,14 @@ begin
       WizardForm.FinishedLabel.Caption := FmtMessage(CustomMessage('FinishedRepair'), [MyAppName, MyAppVersion])
     else
       WizardForm.FinishedLabel.Caption := FmtMessage(CustomMessage('FinishedInstall'), [MyAppName, MyAppVersion]);
+
+    // 驱动安装结果由 GKME 自己查询，避免 [Run] 的退出码被 Inno 忽略。
+    UsbipStatus := CheckUsbipDriver;
+    if UsbipStatus = 3010 then
+      WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10 +
+        'USB/IP 驱动已安装，需要重启电脑后才会生效。'
+    else if (UsbipStatus = 2) or (UsbipStatus = 1) or (UsbipStatus < 0) then
+      WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10 +
+        'USB/IP 驱动未安装成功。请启动 GKME，按提示安装或修复驱动。';
   end;
 end;

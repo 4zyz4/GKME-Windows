@@ -17,6 +17,7 @@ class Program
     // setup ran process reports when it finished but needs a restart.
     private const int ExitSuccess = 0;
     private const int ExitFailure = 1;
+    private const int ExitNotInstalled = 2;
     private const int ExitRebootRequired = 3010;
 
     [STAThread]
@@ -74,11 +75,12 @@ class Program
             .StartWithClassicDesktopLifetime(args);
     }
 
-    /// <summary>Handles the installer-only <c>--install-usbip</c> and
-    /// <c>--uninstall-usbip</c> switches. Returns false for a normal launch.
-    /// The driver work is GKMD's own install/removal path, so it records what
-    /// GKME installed and an uninstall never removes a usbip-win2 package that
-    /// another program brought.</summary>
+    /// <summary>Handles the installer-only <c>--install-usbip</c>,
+    /// <c>--uninstall-usbip</c> and <c>--usbip-status</c> switches. Returns
+    /// false for a normal launch. The driver work is GKMD's own
+    /// install/removal path, so it records what GKME installed and an
+    /// uninstall never removes a usbip-win2 package that another program
+    /// brought.</summary>
     private static bool TryRunUsbipMaintenance(string[] args, out int exitCode)
     {
         exitCode = ExitSuccess;
@@ -86,11 +88,19 @@ class Program
             return false;
 
         string command = args[0].Trim().ToLowerInvariant();
-        if (command != "--install-usbip" && command != "--uninstall-usbip")
+        if (command != "--install-usbip" && command != "--uninstall-usbip" &&
+            command != "--usbip-status")
             return false;
 
         void Progress(string message) =>
             Log.Info($"usbip maintenance: {message}");
+
+        if (command == "--usbip-status")
+        {
+            exitCode = UsbipStatusExitCode();
+            Log.Info($"usbip maintenance: {command} -> exit {exitCode}");
+            return true;
+        }
 
         try
         {
@@ -124,6 +134,23 @@ class Program
     {
         try { return GKContext.GetUsbipBackendStatus().NeedsReboot; }
         catch { return false; }
+    }
+
+    /// <summary>Read-only probe used by the installer's finished page:
+    /// 0 = transport usable, 2 = missing, 3010 = installed but reboot
+    /// pending, 1 = the probe itself failed.</summary>
+    private static int UsbipStatusExitCode()
+    {
+        try
+        {
+            var status = GKContext.GetUsbipBackendStatus();
+            if (status.IsAvailable) return ExitSuccess;
+            return status.NeedsReboot ? ExitRebootRequired : ExitNotInstalled;
+        }
+        catch
+        {
+            return ExitFailure;
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp()
