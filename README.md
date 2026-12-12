@@ -182,7 +182,7 @@ AppImage 会在普通用户启动时通过 `pkexec` 重新执行自己以获得 
 | Linux x64 | `GKME-v<版本>-linux-x64.AppImage` |
 | Linux ARM64 | `GKME-v<版本>-linux-arm64.AppImage` |
 
-Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，安装时预装内嵌的 usbip-win2 驱动，卸载时删除由 GKME 安装的驱动（其他程序安装的驱动不会被误删），并把随包分发的第三方协议文本放在安装目录的 `licenses\` 下。AppImage 无需安装，赋予可执行权限后直接运行。
+Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，安装时预装内嵌的 usbip-win2 驱动，卸载时删除由 GKME 安装的驱动（其他程序安装的驱动不会被误删），并把随包分发的第三方协议文本放在安装目录的 `licenses\` 下。安装向导支持简体中文与 English 两种语言，按系统界面语言自动选择，其他语言回退到 English。AppImage 无需安装，赋予可执行权限后直接运行。
 
 ---
 

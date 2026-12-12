@@ -78,20 +78,47 @@ CloseApplications=yes
 LicenseFile=..\LICENSE
 
 [Languages]
+; English is listed first on purpose: Inno Setup picks the first entry when the
+; user's Windows UI language matches none of the entries below, so English acts
+; as the fallback for every unsupported language. Simplified Chinese systems
+; ($0804) still get the Chinese translation automatically.
+Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinese"; MessagesFile: "ChineseSimplified.isl"
 
+; Every message must exist for every language above, otherwise Inno falls back
+; to the same key in the first language (english).
 [CustomMessages]
-UpgradingTitle=正在升级
-UpgradingDesc=检测到已安装版本 v%1%n将升级到 v%2%n点击"下一步"开始升级。
-InstalledTitle=已安装相同或更新版本版本
-InstalledDesc=%1 v%2 已安装。%n点击"下一步"进行修复。
-InstallTitle=准备安装
-InstallDesc=将在您的计算机上安装 %1 v%2%n点击"下一步"开始安装。
-NoteOverwrite=提示：安装程序将覆盖现有文件。
-NoteRestart=提示：安装完成后，建议重启计算机以确保驱动正常工作。
-FinishedUpgrade=%1 v%2 升级完成！
-FinishedRepair=%1 v%2 修复完成！
-FinishedInstall=%1 v%2 安装完成！
+english.UpgradingTitle=Upgrading
+english.UpgradingDesc=An existing installation v%1 was found.%nIt will be upgraded to v%2.%nClick "Next" to start the upgrade.
+english.InstalledTitle=The same or a newer version is installed
+english.InstalledDesc=%1 v%2 is already installed.%nClick "Next" to repair the installation.
+english.InstallTitle=Ready to install
+english.InstallDesc=Setup will install %1 v%2 on your computer.%nClick "Next" to start the installation.
+english.NoteOverwrite=Note: Setup will overwrite existing files.
+english.NoteRestart=Note: restarting your computer after installation is recommended so the driver works correctly.
+english.FinishedUpgrade=%1 v%2 has been upgraded successfully!
+english.FinishedRepair=%1 v%2 has been repaired successfully!
+english.FinishedInstall=%1 v%2 has been installed successfully!
+english.AdminRequired=Installing the USB/IP driver requires administrator rights. Please run Setup again as administrator.
+english.UsbipInstallStatus=Installing the USB/IP driver (usbip-win2)...
+english.UsbipRebootRequired=The USB/IP driver is installed and takes effect after you restart your computer.
+english.UsbipInstallFailed=The USB/IP driver was not installed successfully. Start GKME and follow the prompt to install or repair the driver.
+
+chinese.UpgradingTitle=正在升级
+chinese.UpgradingDesc=检测到已安装版本 v%1%n将升级到 v%2%n点击"下一步"开始升级。
+chinese.InstalledTitle=已安装相同或更新的版本
+chinese.InstalledDesc=%1 v%2 已安装。%n点击"下一步"进行修复。
+chinese.InstallTitle=准备安装
+chinese.InstallDesc=将在您的计算机上安装 %1 v%2%n点击"下一步"开始安装。
+chinese.NoteOverwrite=提示：安装程序将覆盖现有文件。
+chinese.NoteRestart=提示：安装完成后，建议重启计算机以确保驱动正常工作。
+chinese.FinishedUpgrade=%1 v%2 升级完成！
+chinese.FinishedRepair=%1 v%2 修复完成！
+chinese.FinishedInstall=%1 v%2 安装完成！
+chinese.AdminRequired=安装 USB/IP 驱动需要管理员权限。请以管理员身份重新运行安装程序。
+chinese.UsbipInstallStatus=正在安装 USB/IP 驱动（usbip-win2）...
+chinese.UsbipRebootRequired=USB/IP 驱动已安装，需要重启电脑后才会生效。
+chinese.UsbipInstallFailed=USB/IP 驱动未安装成功。请启动 GKME，按提示安装或修复驱动。
 
 [Files]
 Source: "{#BuildDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -106,7 +133,7 @@ Source: "{#BuildDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversio
 [Icons]
 Name: "{group}\GKME"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"
 Name: "{autodesktop}\GKME"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"
-Name: "{group}\Uninstall GKME"; Filename: "{uninstallexe}"; IconFilename: "{app}\icon.ico"
+Name: "{group}\{cm:UninstallProgram,GKME}"; Filename: "{uninstallexe}"; IconFilename: "{app}\icon.ico"
 
 [Run]
 ; GKME embeds the signed usbip-win2 UDE host controller package (through the
@@ -116,7 +143,7 @@ Name: "{group}\Uninstall GKME"; Filename: "{uninstallexe}"; IconFilename: "{app}
 ; existing transport. [Run] cannot inspect the exit code, so the finished
 ; page probes the transport again with --usbip-status and reports a pending
 ; reboot or a failed install.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-usbip"; StatusMsg: "正在安装 USB/IP 驱动（usbip-win2）..."; Flags: runhidden waituntilterminated logoutput
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-usbip"; StatusMsg: "{cm:UsbipInstallStatus}"; Flags: runhidden waituntilterminated logoutput
 
 [UninstallRun]
 ; Remove the UDE driver GKME installed (and only that one: GKMD's uninstall
@@ -269,8 +296,7 @@ function InitializeSetup: Boolean;
 begin
   Result := IsAdmin;
   if not Result then
-    MsgBox('安装 USB/IP 驱动需要管理员权限。请以管理员身份重新运行安装程序。',
-           mbError, MB_OK);
+    MsgBox(ExpandConstant('{cm:AdminRequired}'), mbError, MB_OK);
 end;
 
 function CheckUsbipDriver: Integer;
@@ -307,9 +333,9 @@ begin
     UsbipStatus := CheckUsbipDriver;
     if UsbipStatus = 3010 then
       WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10 +
-        'USB/IP 驱动已安装，需要重启电脑后才会生效。'
+        ExpandConstant('{cm:UsbipRebootRequired}')
     else if (UsbipStatus = 2) or (UsbipStatus = 1) or (UsbipStatus < 0) then
       WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10 +
-        'USB/IP 驱动未安装成功。请启动 GKME，按提示安装或修复驱动。';
+        ExpandConstant('{cm:UsbipInstallFailed}');
   end;
 end;
