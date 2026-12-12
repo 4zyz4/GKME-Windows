@@ -159,15 +159,120 @@ class Program
             .UsePlatformDetect()
             .LogToTrace();
 
-        // Linux needs root to attach vhci_hcd devices, and root's fontconfig
-        // normally sees only system fonts. A minimal install (or WSLg) has no
-        // CJK font there, so Chinese would render as missing-glyph boxes. Use
-        // the bundled WQY Micro Hei for CJK codepoints when the process can
-        // see no CJK font at all; otherwise keep the system font.
-        if (PlatformInfo.IsLinux && !HasSystemCjkFont())
-            builder = builder.With(CjkFallbackOptions());
+        if (PlatformInfo.IsLinux)
+            builder = builder.With(LinuxFontOptions());
 
         return builder;
+    }
+
+    /// <summary>UI families a Linux desktop is likely to use, in preference
+    /// order: KDE and most handhelds use Noto Sans, current GNOME uses
+    /// Adwaita Sans / Cantarell, Ubuntu uses Ubuntu Sans, and DejaVu Sans /
+    /// Liberation Sans are the fallback present on nearly every desktop
+    /// install.</summary>
+    private static readonly string[] LinuxUiFontFamilies =
+    {
+        "Noto Sans",
+        "Adwaita Sans",
+        "Cantarell",
+        "Ubuntu Sans",
+        "Ubuntu",
+        "Inter",
+        "Fira Sans",
+        "Lato",
+        "Open Sans",
+        "DejaVu Sans",
+        "Liberation Sans",
+    };
+
+    /// <summary>Linux font setup. Avalonia asks Skia for its default typeface;
+    /// on Linux the family name can come back empty, in which case Avalonia
+    /// takes the first family fontconfig lists. With fonts-noto-cjk installed
+    /// that is "Noto Sans CJK …", so English text renders with a CJK font's
+    /// Latin glyphs instead of the desktop's UI font. Pick the first preferred
+    /// family that fc-list reports as installed and use it as the default,
+    /// keeping today's behaviour when none is available.
+    ///
+    /// Separately, a minimal install (or WSLg) seen through root can have no
+    /// CJK font at all, so Chinese would render as missing-glyph boxes. Use
+    /// the bundled WQY Micro Hei for CJK codepoints in that case; otherwise
+    /// let the system CJK font handle the fallback.</summary>
+    private static FontManagerOptions LinuxFontOptions()
+    {
+        var options = new FontManagerOptions();
+
+        if (TryGetInstalledFontFamilies(out var installed))
+        {
+            foreach (var family in LinuxUiFontFamilies)
+            {
+                if (!installed.Contains(family)) continue;
+
+                options.DefaultFamilyName = family;
+                Log.Info($"linux fonts: UI family '{family}'");
+                break;
+            }
+        }
+
+        if (!HasSystemCjkFont())
+            options.FontFallbacks = CjkFallbacks();
+
+        return options;
+    }
+
+    /// <summary>Collects the family names fontconfig knows about (one line
+    /// per face, comma-separated aliases). Returns false when fc-list is
+    /// missing or fails, which leaves the platform default in place.</summary>
+    private static bool TryGetInstalledFontFamilies(out HashSet<string> families)
+    {
+        families = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var output = RunFcList(3000, ":", "family");
+            if (output == null) return false;
+
+            foreach (var line in output.Split('\n'))
+            {
+                foreach (var name in line.Split(','))
+                {
+                    var trimmed = name.Trim();
+                    if (trimmed.Length > 0) families.Add(trimmed);
+                }
+            }
+
+            return families.Count > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? RunFcList(int timeoutMs, params string[] arguments)
+    {
+        var psi = new ProcessStartInfo("fc-list")
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in arguments) psi.ArgumentList.Add(argument);
+
+        using var p = Process.Start(psi);
+        if (p == null) return null;
+
+        // Read while the process runs: waiting for exit first can deadlock once
+        // fc-list fills the pipe buffer, and the timeout must also cover a
+        // hung fontconfig cache rebuild.
+        var output = p.StandardOutput.ReadToEndAsync();
+        if (!p.WaitForExit(timeoutMs))
+        {
+            try { p.Kill(entireProcessTree: true); } catch { }
+            try { p.WaitForExit(1000); } catch { }
+            try { output.Wait(1000); } catch { }
+            return null;
+        }
+
+        return p.ExitCode == 0 ? output.GetAwaiter().GetResult() : null;
     }
 
     /// <summary>Asks fontconfig whether any font covers Chinese. A missing
@@ -177,26 +282,8 @@ class Program
     {
         try
         {
-            var psi = new ProcessStartInfo("fc-list")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            psi.ArgumentList.Add(":lang=zh");
-
-            using var p = Process.Start(psi);
-            if (p == null) return false;
-
-            var output = p.StandardOutput.ReadToEnd();
-            if (!p.WaitForExit(2000))
-            {
-                try { p.Kill(entireProcessTree: true); } catch { }
-                return false;
-            }
-
-            return p.ExitCode == 0 && !string.IsNullOrWhiteSpace(output);
+            var output = RunFcList(3000, ":lang=zh");
+            return output != null && !string.IsNullOrWhiteSpace(output);
         }
         catch
         {
@@ -204,20 +291,17 @@ class Program
         }
     }
 
-    private static FontManagerOptions CjkFallbackOptions() => new()
+    private static FontFallback[] CjkFallbacks() => new[]
     {
-        FontFallbacks = new[]
+        new FontFallback
         {
-            new FontFallback
-            {
-                FontFamily = new FontFamily(
-                    "avares://GKME/Assets/Fonts/wqy-microhei.ttf#WenQuanYi Micro Hei"),
-                // CJK radicals, kana, unified ideographs (including extension
-                // A and compatibility forms), CJK punctuation and fullwidth
-                // forms.
-                UnicodeRange = UnicodeRange.Parse(
-                    "U+2E80-9FFF,U+F900-FAFF,U+FE30-FE4F,U+FF00-FFEF,U+20000-2FA1F"),
-            },
+            FontFamily = new FontFamily(
+                "avares://GKME/Assets/Fonts/wqy-microhei.ttf#WenQuanYi Micro Hei"),
+            // CJK radicals, kana, unified ideographs (including extension
+            // A and compatibility forms), CJK punctuation and fullwidth
+            // forms.
+            UnicodeRange = UnicodeRange.Parse(
+                "U+2E80-9FFF,U+F900-FAFF,U+FE30-FE4F,U+FF00-FFEF,U+20000-2FA1F"),
         },
     };
 }

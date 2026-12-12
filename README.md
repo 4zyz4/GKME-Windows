@@ -272,6 +272,7 @@ USB 模式会回退到应用旁边附带的 adb，因此不需要 Android SDK。
 - 每次开机后需加载一次内核 USB/IP 主机控制器：`sudo modprobe vhci_hcd`。应用在缺少模块时也会尝试直接或经 `pkexec` 加载；
 - 无 FUSE 或 AppImage runtime 无法挂载时，使用 `APPIMAGE_EXTRACT_AND_RUN=1`；不再默认提供 FUSE 2 的发行版需安装 `libfuse2`；
 - 关闭窗口在 Linux 上依赖能承载 StatusNotifierItem 的桌面（KDE Plasma、Xfce、LXQt、带 AppIndicator 扩展的 GNOME 等）。应用会先检查 `org.kde.StatusNotifierWatcher`，没有宿主时直接退出而不是隐藏窗口；
+- 英文字体从系统已安装的常见桌面 UI 字体（Noto Sans、Adwaita Sans、Cantarell、Ubuntu Sans 等）中按序选取，不依赖 fontconfig 的默认匹配。装了 `fonts-noto-cjk` 而没有拉丁 Noto Sans 时，fontconfig 会把默认字族落到 “Noto Sans CJK”，导致英文用中日韩字体的拉丁字形显示；
 - 中日韩文字优先使用系统 CJK 字体；进程看不到任何 CJK 字体时（例如以 root 运行、字体装在用户目录下），会注册内置的文泉驿微米黑作为回退字体，避免显示成方块。
 
 ---
@@ -281,7 +282,7 @@ USB 模式会回退到应用旁边附带的 adb，因此不需要 Android SDK。
 ```
 GKME-Windows/
 ├── App.axaml(.cs)              # 应用入口、主题与全局异常处理
-├── Program.cs                  # 进程入口：启动横幅、全局异常与 CJK 字体回退
+├── Program.cs                  # 进程入口：启动横幅、全局异常、Linux 字体选择与 CJK 回退
 ├── GKME.csproj                 # 单工程，按 RID 构建四个平台
 ├── app.manifest                # 申请管理员权限（构建时按版本生成）
 ├── linker.xml                  # NativeAOT 裁剪配置
