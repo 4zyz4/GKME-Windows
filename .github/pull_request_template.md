@@ -52,7 +52,7 @@ Write "None" if not applicable.
 - [ ] The change is focused and does not include unrelated formatting or renames.
 - [ ] I built and actually ran the change on at least one platform (NativeAOT publish succeeds).
 - [ ] UI text changes update all six languages in `Localization/Translations.cs`.
-- [ ] I have updated the documentation (`README.md`) and code comments where behavior changed.
+- [ ] I have updated the documentation (`README.md` / `README.zh-CN.md`) and code comments where behavior changed.
 - [ ] I have not included build outputs (`bin/`, `obj/`, `Install/Output/`, `*.exe`, AppImage), `.vs/`, logs, or local settings files.
 - [ ] I have not changed `<Version>` in `GKME.csproj` (releases are handled by the maintainer).
 - [ ] Changes to `..\GKMD` are submitted in the [GKMD](https://github.com/4zyz4/GKMD) repository instead of patching the local copy.

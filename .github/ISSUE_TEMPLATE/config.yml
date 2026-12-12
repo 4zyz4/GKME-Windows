@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Documentation / 使用说明
+  - name: Documentation (English) / 文档（英文）
     url: https://github.com/4zyz4/GKME-Windows/blob/master/README.md
     about: Supported platforms, build steps, and troubleshooting. / 支持的平台、构建步骤与排错。
+  - name: 使用说明（中文）
+    url: https://github.com/4zyz4/GKME-Windows/blob/master/README.zh-CN.md
+    about: 中文说明：支持的平台、构建步骤与排错。
   - name: Questions and Discussion / 问题与讨论
     url: https://github.com/4zyz4/GKME-Windows/issues
     about: For general questions, search existing issues or open a new one. / 一般性问题请先搜索现有 issue，或新建 issue 讨论。

@@ -2,11 +2,16 @@
   <img src="icon.png" alt="GKME" width="128"/>
 </p>
 
-<h1 align="center">GKME（电脑端）</h1>
+<h1 align="center">GKME (Desktop)</h1>
 
 <p align="center">
   <strong>G</strong>amepad <strong>K</strong>eyboard <strong>M</strong>ouse <strong>E</strong>mulator<br/>
   also. <strong>G</strong>eneral <strong>K</strong>ey <strong>M</strong>apping <strong>E</strong>ngine
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> |
+  <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
@@ -16,324 +21,324 @@
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey.svg" alt="Platforms"/>
 </p>
 
-把 Android 手机变成电脑上的虚拟游戏手柄 —— 也可以是虚拟键盘和鼠标。电脑端通过 WiFi 局域网、USB 直连或网页手柄接收手机发来的按键、摇杆、陀螺仪与触摸数据，再以虚拟 USB 设备的形式交给系统，游戏和软件看到的就是一台真实的 DualShock 4、DualSense、Xbox 或 Switch 手柄。
+Turn an Android phone into a virtual gamepad on your PC — or a virtual keyboard and mouse. The desktop app receives button, stick, gyroscope and touch data from the phone over a WiFi LAN, a direct USB connection or the web gamepad, then hands it to the system as a virtual USB device. Games and applications see a real DualShock 4, DualSense, Xbox or Switch controller.
 
-- 💬 软件 QQ 群：**639317971**
-- 📱 手机端：[GKME](https://github.com/4zyz4/GKME)
-- 🌐 网页手柄：[GKME-Web](https://github.com/4zyz4/GKME-Web)
-- ⚙️ 虚拟设备引擎：[GKMD](https://github.com/4zyz4/GKMD)
+- 💬 QQ group (Chinese): **639317971**
+- 📱 Android app: [GKME](https://github.com/4zyz4/GKME)
+- 🌐 Web gamepad: [GKME-Web](https://github.com/4zyz4/GKME-Web)
+- ⚙️ Virtual device engine: [GKMD](https://github.com/4zyz4/GKMD)
 
-## 目录
+## Contents
 
-- [支持的平台](#支持的平台)
-- [功能特性](#功能特性)
-- [工作原理](#工作原理)
-- [快速上手](#快速上手)
-- [下载与安装](#下载与安装)
-- [从源码构建](#从源码构建)
-- [系统要求](#系统要求)
-- [项目结构](#项目结构)
-- [日志与排错](#日志与排错)
-- [开源协议](#开源协议)
-- [鸣谢](#鸣谢)
-
----
-
-## 支持的平台
-
-| 平台 | 虚拟主机控制器 | 说明 |
-|------|----------------|------|
-| Windows 10 / 11（x64 / ARM64） | [usbip-win2](https://github.com/vadimgrn/usbip-win2) | 通过应用清单申请管理员权限；安装包会预装内嵌的签名驱动，运行中缺失或损坏时仍可在应用内按需修复 |
-| Linux（主线内核 4.x+，x64 / ARM64） | 内核自带 `vhci_hcd`（USB/IP） | 挂载虚拟设备写入 root 所有的 sysfs 属性，因此需要 root 权限 |
-
-虚拟设备引擎 [GKMD](../GKMD) 以源码方式编译进同一个 NativeAOT 映像，Windows 与 Linux 共用同一套设备实现，只是换成各自的主机控制器后端。
+- [Supported platforms](#supported-platforms)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Getting started](#getting-started)
+- [Download and installation](#download-and-installation)
+- [Building from source](#building-from-source)
+- [System requirements](#system-requirements)
+- [Project layout](#project-layout)
+- [Logging and troubleshooting](#logging-and-troubleshooting)
+- [License](#license)
+- [Credits](#credits)
 
 ---
 
-## 功能特性
+## Supported platforms
 
-### 🔌 连接方式
+| Platform | Virtual host controller | Notes |
+|----------|------------------------|-------|
+| Windows 10 / 11 (x64 / ARM64) | [usbip-win2](https://github.com/vadimgrn/usbip-win2) | Requests administrator rights through the application manifest; the installer pre-installs the embedded signed driver, and a missing or damaged driver can still be repaired on demand inside the app |
+| Linux (mainline kernel 4.x+, x64 / ARM64) | Built-in `vhci_hcd` (USB/IP) | Attaching a virtual device writes root-owned sysfs attributes, so root privileges are required |
 
-| 功能 | 说明 |
-|------|------|
-| **WiFi 局域网** | 自动发现或手动输入 IP，UDP + Protobuf 通信，断线自动重连 |
-| **USB（ADB）** | 通过 `adb forward` 直连，无需局域网、延迟更低；优先使用已在运行的 adb，其次 `PATH` / Android SDK，最后回退到随程序附带的 `platform-tools` |
-| **网页手柄** | 内置 HTTP + WebSocket 服务（默认端口 `37285`），托管 [GKME-Web](https://github.com/4zyz4/GKME-Web)，手机浏览器打开地址或扫码即可当手柄用，无需安装客户端；可一键开启内置自签名 HTTPS，这是浏览器开放陀螺仪 / 加速度计（体感）的前提 |
-| **手动连接** | 直接输入手机 IP 连接；广播与握手携带设备标识（MAC / adb serial），便于区分多台设备 |
-| **多端点合并** | 同一台手机经多个网卡被扫到时合并为一张设备卡片，展开卡片即可逐个 IP 连接 |
-
-### 🎮 虚拟手柄
-
-| 功能 | 说明 |
-|------|------|
-| **多种手柄型号** | DualShock 4、DualSense、Xbox 360、Xbox One、Xbox Series X\|S、Switch Pro、双 Joy-Con |
-| **双 Joy-Con** | 以左右两只独立的 USB HID 设备（`057E:2006` / `057E:2007`）呈现，可被识别为真正的两只 Joy-Con |
-| **按设备记住型号** | 每张设备卡片可单独选择手柄型号，选择结果按设备 ID 保存在 `device-modes.json` 中，重连或自动恢复时沿用 |
-| **多设备并行** | 可同时连接多台手机或多个浏览器，各自对应一个独立的虚拟手柄 |
-| **完整输入** | ABXY、摇杆、十字键、线性扳机、肩键、L3/R3、分享键、DS4 触摸板、陀螺仪与加速度计、电量与充电状态 |
-| **虚拟键盘鼠标** | 会话期间同时创建 USB HID 键盘与鼠标，接收手机下发的按键、鼠标移动、滚轮与扫描码 |
-| **Xbox GIP** | Xbox One / Series 以厂商类 GIP 设备呈现，Windows 由 `xboxgip.sys` + `xinputhid.sys` 原生识别为 XInput 设备 |
-
-### ⚡ 反馈、音频与状态
-
-| 功能 | 说明 |
-|------|------|
-| **震动** | 把系统下发的强弱马达、左右扳机震动回传给手机，由手机或实体手柄的马达执行 |
-| **LED / 玩家指示灯** | 转发手柄灯色与玩家编号，外观颜色可实时跟随 |
-| **自适应扳机** | 将 DualSense 自适应扳机效果原样转发给手机 |
-| **HD 震动** | 把 Switch Pro / Joy-Con 的 HD 震动频段与幅度参数（`HdRumble`）下发，由手机本地合成 |
-| **音频** | DualSense 扬声器 / 音圈音频以 48 kHz PCM 下发（`AudioFrame`），DS4 为 32 kHz 耳机音频折叠为单声道；支持测试音 |
-| **电量上报** | 手机电量与充电状态写入虚拟手柄报文，Steam 等软件可直接读取 |
-
-### 🖥️ 桌面体验
-
-| 功能 | 说明 |
-|------|------|
-| **即插即用** | 无需安装 .NET 运行时，单个自包含 NativeAOT 可执行文件 |
-| **多语言界面** | 跟随系统 / English / 简体中文 / 繁體中文（香港）/ 繁體中文（台灣）/ Русский / Français |
-| **托盘常驻** | 关闭窗口隐藏到托盘而不是退出；Linux 下先检查 StatusNotifier 宿主，没有宿主时直接退出，避免窗口再也找不回来 |
-| **单实例** | 检测到发现端口已被占用时提示「GKME 已在运行」，避免两个实例互相抢设备 |
-| **驱动预装与修复** | Windows 安装时直接安装内嵌的 usbip-win2 UDE 驱动，卸载时一并删除；运行中缺失或损坏时弹出提示并从内嵌驱动包修复。Linux 直接或经 `pkexec` 执行 `modprobe vhci_hcd` 加载内核模块 |
-| **帮助菜单** | 帮助菜单下包含「关于」与「显示日志窗口」 |
-| **关于页** | 连接方式、开源项目、GPLv3 协议全文、检查更新、作者与赞助入口 |
-| **更新检查** | 每 3 天通过 GitHub Releases API 静默检查一次新版本；发现更新时提示可前往官网下载，也可关闭该版本的提示（关于页可随时手动检查） |
-| **诊断日志** | 启动横幅、传输状态、连接尝试、创建失败堆栈与安装进度；仅保存在本次运行的内存中，由「显示日志窗口」查看 |
+The virtual device engine [GKMD](../GKMD) is compiled into the same NativeAOT image from source. Windows and Linux share one device implementation and only swap in their respective host controller backend.
 
 ---
 
-## 工作原理
+## Features
 
-1. 电脑端启动后监听 UDP `37284`，广播携带 `GKME|` 前缀与设备标识，手机回应后出现在设备列表里；USB 模式则通过 `adb devices` 发现手机并建立 `adb forward`；
-2. 连接时按接入方式建立会话：WiFi 走 UDP，USB 走 adb 转发端口，网页手柄走同源 WebSocket `/ws`；
-3. 手机持续上传 `GamepadInput`（按键、摇杆、扳机、触摸、鼠标、键盘、姿态、电量），电脑端按所选型号把输入打包成对应的 USB HID 报文；
-4. 报文经 USB/IP 交给 `usbip-win2` 虚拟主机控制器（Windows）或内核 `vhci_hcd`（Linux），设备被枚举成一棵真实的 USB 设备树；
-5. 系统下发的输出报文（震动、灯色、扳机效果、音频）由电脑端解析成 `Vibration`、`LedState`、`TriggerEffects`、`HdRumble`、`AudioFrame`、`TestTone` 等消息回传给手机执行。
+### 🔌 Connections
 
-协议定义在 [`proto/gamepad_state.proto`](proto/gamepad_state.proto)，与手机端、网页端共用；传输层只在 WiFi / USB / WebSocket 之间替换分帧方式。
+| Feature | Notes |
+|---------|-------|
+| **WiFi LAN** | Automatic discovery or manual IP entry, UDP + Protobuf transport, automatic reconnection after a drop |
+| **USB (ADB)** | Direct connection through `adb forward` — no LAN needed and lower latency; an already running adb is preferred, then `PATH` / Android SDK, and finally the bundled `platform-tools` |
+| **Web gamepad** | Built-in HTTP + WebSocket server (default port `37285`) hosting [GKME-Web](https://github.com/4zyz4/GKME-Web). Open the address or scan the QR code in a phone browser and it works as a gamepad with no client to install; one click enables the built-in self-signed HTTPS, which browsers require before exposing gyroscope / accelerometer (motion) data |
+| **Manual connection** | Enter the phone IP directly; broadcasts and handshakes carry a device identifier (MAC / adb serial) so multiple devices stay distinguishable |
+| **Merged endpoints** | One phone seen through several network interfaces is merged into a single device card; expand the card to connect per IP |
+
+### 🎮 Virtual gamepads
+
+| Feature | Notes |
+|---------|-------|
+| **Multiple models** | DualShock 4, DualSense, Xbox 360, Xbox One, Xbox Series X\|S, Switch Pro, dual Joy-Con |
+| **Dual Joy-Con** | Presented as two independent USB HID devices (`057E:2006` / `057E:2007`) and recognized as two real Joy-Con |
+| **Per-device model memory** | Each device card picks its own model; the choice is stored per device ID in `device-modes.json` and reused on reconnect or automatic restore |
+| **Parallel devices** | Several phones or browser sessions can connect at once, each with its own virtual gamepad |
+| **Complete input** | ABXY, sticks, D-pad, analog triggers, bumpers, L3/R3, share button, DS4 touchpad, gyroscope and accelerometer, battery and charging state |
+| **Virtual keyboard and mouse** | A USB HID keyboard and mouse are created for the session as well, consuming key presses, mouse movement, wheel and scan codes sent by the phone |
+| **Xbox GIP** | Xbox One / Series are exposed as vendor-class GIP devices, which Windows recognizes natively as XInput through `xboxgip.sys` + `xinputhid.sys` |
+
+### ⚡ Feedback, audio and status
+
+| Feature | Notes |
+|---------|-------|
+| **Rumble** | Strong/weak motors and left/right trigger rumble issued by the system are sent back to the phone and played by the phone or a physical controller |
+| **LED / player indicator** | Forwards light bar colors and player numbers; the visual color tracks them in real time |
+| **Adaptive triggers** | DualSense adaptive trigger effects are forwarded to the phone unchanged |
+| **HD rumble** | Switch Pro / Joy-Con HD rumble frequency and amplitude parameters (`HdRumble`) are delivered and synthesized locally on the phone |
+| **Audio** | DualSense speaker / voice-coil audio is sent as 48 kHz PCM (`AudioFrame`), while DS4 headset audio is downmixed to mono at 32 kHz; a test tone is available |
+| **Battery reporting** | Phone battery level and charging state are written into the virtual gamepad report, so software such as Steam can read them directly |
+
+### 🖥️ Desktop experience
+
+| Feature | Notes |
+|---------|-------|
+| **Plug and play** | No .NET runtime to install — a single self-contained NativeAOT executable |
+| **Localized UI** | Follow system / English / Simplified Chinese / Traditional Chinese (Hong Kong) / Traditional Chinese (Taiwan) / Русский / Français |
+| **Tray resident** | Closing the window hides it to the tray instead of exiting; on Linux the StatusNotifier host is checked first, and without a host the app exits rather than hiding a window that could never be recovered |
+| **Single instance** | When the discovery port is already in use the app reports "GKME is already running" so two instances cannot fight over devices |
+| **Driver pre-install and repair** | The Windows installer installs the embedded usbip-win2 UDE driver and removes it on uninstall; if it goes missing or breaks at runtime the app prompts and repairs it from the embedded package. On Linux the kernel module is loaded with `modprobe vhci_hcd` directly or through `pkexec` |
+| **Help menu** | The Help menu contains "About" and "Show log window" |
+| **About page** | Connection methods, open source projects, the full GPLv3 text, update check, and author / sponsor links |
+| **Update check** | Silently queries the GitHub Releases API every 3 days; when a new version exists it offers a download link and can be dismissed for that version (the About page can always check manually) |
+| **Diagnostic log** | Startup banner, transport state, connection attempts, creation failure stacks and installation progress; kept only in memory for the current run and viewed through "Show log window" |
 
 ---
 
-## 快速上手
+## How it works
+
+1. After startup the desktop app listens on UDP `37284` and broadcasts with a `GKME|` prefix plus a device identifier; a phone that answers appears in the device list. In USB mode it discovers phones through `adb devices` and sets up `adb forward` instead;
+2. Connecting establishes a session per transport: UDP for WiFi, the forwarded adb port for USB, and the same-origin WebSocket `/ws` for the web gamepad;
+3. The phone continuously uploads `GamepadInput` (buttons, sticks, triggers, touch, mouse, keyboard, orientation, battery) and the desktop app packs that input into the USB HID reports of the selected model;
+4. Reports go over USB/IP to the `usbip-win2` virtual host controller (Windows) or the kernel `vhci_hcd` (Linux), where devices are enumerated as a real USB device tree;
+5. Output reports issued by the system (rumble, light color, trigger effects, audio) are parsed into `Vibration`, `LedState`, `TriggerEffects`, `HdRumble`, `AudioFrame`, `TestTone` and similar messages and sent back to the phone to execute.
+
+The protocol is defined in [`proto/gamepad_state.proto`](proto/gamepad_state.proto) and shared with the phone app and the web client; only the framing differs between WiFi, USB and WebSocket.
+
+---
+
+## Getting started
 
 ### Windows
 
-1. 安装并运行 GKME（会请求管理员权限；安装包会同时安装 USB/IP 驱动）；
-2. 手机安装 [GKME](https://github.com/4zyz4/GKME) 并启动服务，与电脑连入同一局域网；
-3. 电脑端会自动出现设备卡片，选择手柄型号后点击「连接」；
-4. 如果安装或运行时提示需要重启，重启电脑后再连接；驱动缺失或损坏时应用内也可点击「安装」修复；
-5. 打开游戏，手柄即可被识别。
+1. Install and run GKME (it requests administrator rights, and the installer also installs the USB/IP driver);
+2. Install [GKME](https://github.com/4zyz4/GKME) on the phone, start its service, and join the same LAN as the PC;
+3. The device card appears automatically — pick a gamepad model and click "Connect";
+4. If installation or startup asks for a reboot, reboot before connecting; a missing or damaged driver can also be repaired in-app with "Install";
+5. Launch a game and the gamepad is recognized.
 
 ### Linux
 
 ```bash
-sudo modprobe vhci_hcd        # 每次开机后挂载一次内核 USB/IP 主机控制器
+sudo modprobe vhci_hcd        # attach the kernel USB/IP host controller once per boot
 chmod +x GKME-*.AppImage
 ./GKME-*.AppImage
 ```
 
-AppImage 会在普通用户启动时通过 `pkexec` 重新执行自己以获得 root 权限，因此桌面上会弹出授权窗口，授权后程序自带所需权限，托盘图标仍注册在用户会话总线上。设置 `GKME_NO_ELEVATE=1` 可跳过提权，仅用于查看界面（此时无法创建虚拟手柄）。
+When started as a normal user the AppImage re-executes itself through `pkexec` to gain root, so a desktop authorization prompt appears; afterwards the process has the privileges it needs and the tray icon still registers on the user session bus. Set `GKME_NO_ELEVATE=1` to skip elevation and only inspect the UI (no virtual gamepad can be created in that mode).
 
-### USB 模式（ADB）
+### USB mode (ADB)
 
-用数据线连接手机与电脑，并在手机端选择 USB 模式。首次使用需要在手机上开启 USB 调试：
+Connect the phone to the PC with a data cable and select USB mode on the phone. USB debugging must be enabled once:
 
-1. 打开「设置 → 关于手机」，连续点击「版本号」7 次开启开发者选项；
-2. 回到「设置 → 系统 → 开发者选项」，打开「USB 调试」；
-3. 用数据线连接电脑，并在手机上允许该电脑进行 USB 调试。
+1. Open "Settings → About phone" and tap "Build number" seven times to unlock developer options;
+2. Go back to "Settings → System → Developer options" and enable "USB debugging";
+3. Plug in the cable and allow USB debugging from this computer on the phone.
 
-电脑端会自动使用 `platform-tools` 中附带的 adb，无需另外安装 Android SDK。
+The desktop app automatically uses the adb bundled in `platform-tools`, so no separate Android SDK is required.
 
-### 网页手柄
+### Web gamepad
 
-电脑端启动后，主界面会显示「网页手柄」卡片，可选择网卡并给出形如 `http://192.168.x.x:37285/` 的地址与二维码。手机与电脑在同一局域网时，用手机浏览器打开该地址（或扫码）即可把浏览器变成手柄，页面通过 `/ws` 上报输入并接收震动、灯色等反馈，无需安装任何 App。
+After the desktop app starts, the main window shows a "Web gamepad" card with a selectable network interface, an address such as `http://192.168.x.x:37285/` and a QR code. With the phone on the same LAN, open that address in the phone browser (or scan the code) and the browser becomes a gamepad: the page reports input over `/ws` and receives rumble, light color and other feedback, with no app to install.
 
-### 网页手柄 HTTPS（体感必需）
+### Web gamepad HTTPS (required for motion)
 
-浏览器只在**安全上下文**（`https://` 或 `localhost`）里开放 `DeviceMotion`，所以体感必须让页面走 HTTPS；同时 HTTPS 页面只能连 `wss://`，因此证书要配在电脑端，让页面和 `/ws` 仍然同源。
+Browsers only expose `DeviceMotion` in a **secure context** (`https://` or `localhost`), so motion support requires the page to be served over HTTPS; an HTTPS page can only open `wss://` connections, which is why the certificate belongs on the desktop side so the page and `/ws` remain same-origin.
 
-打开主界面的「网页手柄」卡片，勾选标题旁的 **开启 HTTPS**：
+Open the "Web gamepad" card in the main window and tick **Enable HTTPS** next to the title:
 
-- 程序为**本机所有局域网 IPv4 地址**生成一张自签名证书，保存在 `%LOCALAPPDATA%\GKME\https\self-signed.pfx`；IPv4 地址变化或临近过期时会在下次启动时自动重新生成；
-- 卡片地址与二维码变成 `https://192.168.x.x:37285/`，网卡选择仍然可用；
-- 手机首次打开时浏览器会提示「您的连接不是私密连接」，点 **高级 → 继续访问 192.168.x.x（不安全）**（iOS：「显示详细信息 → 访问此网站」）即可。不需要安装证书，也不需要域名。
+- The app generates one self-signed certificate for **every local IPv4 address** and stores it at `%LOCALAPPDATA%\GKME\https\self-signed.pfx`; it is regenerated on the next start when the IPv4 addresses change or expiration approaches;
+- The card address and QR code switch to `https://192.168.x.x:37285/`, and the network interface selector keeps working;
+- The first time the phone opens it the browser warns that the connection is not private — tap **Advanced → Proceed to 192.168.x.x (unsafe)** (iOS: "Show Details → visit this website"). No certificate installation and no domain name are needed.
 
-关闭这个开关就回到 HTTP：页面照常可用，但**浏览器不提供体感**（卡片上会注明这一点）。
+Turn the switch off to return to HTTP: the page still works, but **browsers do not expose motion** (the card says so).
 
-> 自签名证书只证明「这台机器持有私钥」，不证明身份，仅用于局域网传输加密。Chrome 的证书例外通常按浏览器会话保留，重启浏览器后可能需要再点一次。
+> A self-signed certificate only proves that this machine holds the private key; it does not prove identity and is used purely to encrypt LAN traffic. Chrome usually keeps the certificate exception for the browser session only, so it may need to be accepted again after a restart.
 
-卡片在 HTTPS 模式下会显示一行橙色提示，说明手机首次访问需要点「高级 → 继续访问 192.168.x.x（不安全）」；证书文件更新后无需重启，内嵌服务会在下次连接时自动重新加载（最多延迟约 10 秒）。
+In HTTPS mode the card shows an orange note explaining that the phone must tap "Advanced → Proceed to 192.168.x.x (unsafe)" on first visit; when the certificate file is updated no restart is needed, as the embedded server reloads it on the next connection (with up to ~10 seconds of delay).
 
-注意事项：
+Notes:
 
-- 端口固定为 `37285`，Windows 防火墙沿用已有规则。
-- 开启 HTTPS 后，旧的 `http://` 地址会自动 302 跳到 `https://`（浏览器随后显示证书警告），不会再出现 `ERR_EMPTY_RESPONSE`。
-- 自签名证书只覆盖**程序启动时**的本机 IPv4 地址；换了网卡或 DHCP 分配了新地址后，重启一次 GKME 即可让证书补齐。
-
----
-
-## 下载与安装
-
-前往 [GitHub Releases](https://github.com/4zyz4/GKME-Windows/releases) 下载最新版本：
-
-| 平台 | 产物 |
-|------|------|
-| Windows x64 | `GKME_Setup_<版本>_x64.exe` |
-| Windows ARM64 | `GKME_Setup_<版本>_arm64.exe` |
-| Linux x64 | `GKME-v<版本>-linux-x64.AppImage` |
-| Linux ARM64 | `GKME-v<版本>-linux-arm64.AppImage` |
-
-Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，安装时预装内嵌的 usbip-win2 驱动，卸载时删除由 GKME 安装的驱动（其他程序安装的驱动不会被误删），并把随包分发的第三方协议文本放在安装目录的 `licenses\` 下。安装向导支持简体中文与 English 两种语言，按系统界面语言自动选择，其他语言回退到 English。AppImage 无需安装，赋予可执行权限后直接运行。
+- The port is fixed at `37285`, so existing Windows firewall rules keep applying.
+- With HTTPS enabled, the old `http://` address redirects with a 302 to `https://` (the browser then shows the certificate warning) instead of returning `ERR_EMPTY_RESPONSE`.
+- The self-signed certificate only covers the local IPv4 addresses present **at startup**; after switching networks or receiving a new DHCP lease, restart GKME once so the certificate catches up.
 
 ---
 
-## 从源码构建
+## Download and installation
 
-### 目录布局
+Get the latest build from [GitHub Releases](https://github.com/4zyz4/GKME-Windows/releases):
 
-项目把 [GKMD](../GKMD) 的源码直接编译进产物，并可选地把 [GKME-Web](../GKME-Web) 打包进 `web\`，因此三个仓库需要放在同一父目录下：
+| Platform | Artifact |
+|----------|----------|
+| Windows x64 | `GKME_Setup_<version>_x64.exe` |
+| Windows ARM64 | `GKME_Setup_<version>_arm64.exe` |
+| Linux x64 | `GKME-v<version>-linux-x64.AppImage` |
+| Linux ARM64 | `GKME-v<version>-linux-arm64.AppImage` |
+
+The Windows installer creates a Start menu entry, a desktop shortcut and an uninstaller, pre-installs the embedded usbip-win2 driver, removes the driver installed by GKME on uninstall (drivers installed by other programs are left alone), and places the bundled third-party license texts under `licenses\` in the install directory. The wizard is available in Simplified Chinese and English, selected from the system UI language, with other languages falling back to English. The AppImage needs no installation — make it executable and run it.
+
+---
+
+## Building from source
+
+### Directory layout
+
+The project compiles the sources of [GKMD](../GKMD) straight into the output and optionally packs [GKME-Web](../GKME-Web) into `web\`, so the three repositories must sit under one parent directory:
 
 ```
 DEV/
-├── GKME-Windows/   # 本仓库
-├── GKMD/           # 必需：虚拟设备引擎
-└── GKME-Web/       # 可选：网页手柄前端，存在时自动打包
+├── GKME-Windows/   # this repository
+├── GKMD/           # required: virtual device engine
+└── GKME-Web/       # optional: web gamepad frontend, packed when present
 ```
 
-### 前置条件
+### Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- Windows：Visual Studio 2022 的 **使用 C++ 的桌面开发**（NativeAOT 需要 MSVC；构建 ARM64 还需 **MSVC ARM64/ARM64EC 生成工具**）
-- Linux：`clang`、`zlib1g-dev`（ARM64 交叉构建另需 `aarch64-linux-gnu-objcopy`）
-- 构建 Linux 产物必须在 Linux 上执行，NativeAOT 不支持跨平台编译
+- Windows: **Desktop development with C++** from Visual Studio 2022 (NativeAOT needs MSVC; building ARM64 additionally needs the **MSVC ARM64/ARM64EC build tools**)
+- Linux: `clang`, `zlib1g-dev` (ARM64 cross builds also need `aarch64-linux-gnu-objcopy`)
+- Linux artifacts must be built on Linux; NativeAOT does not support cross-platform compilation
 
-### 直接发布
+### Publishing directly
 
-同一个工程文件按 RID 派生目标框架与全部平台相关输入，一条命令对应一个平台：
+The single project file derives its target framework and all platform-specific inputs from the RID, one command per platform:
 
 ```powershell
-# Windows（在 Windows 上执行）
+# Windows (run on Windows)
 dotnet publish -c Release -r win-x64
 dotnet publish -c Release -r win-arm64
 ```
 
 ```bash
-# Linux（在 Linux 上执行）
+# Linux (run on Linux)
 dotnet publish -c Release -r linux-x64
 dotnet publish -c Release -r linux-arm64
 ```
 
-省略 `-r` 时使用当前机器的 RID，产物位于 `bin\Release\<tfm>\<rid>\publish`。
+Without `-r` the current machine's RID is used and the output lands in `bin\Release\<tfm>\<rid>\publish`.
 
-### 构建脚本（推荐）
+### Build scripts (recommended)
 
 ```powershell
-Install\Build-Installer.ps1                        # Windows x64 安装包（需 Inno Setup 7）
-Install\Build-Installer.ps1 -Architecture arm64    # Windows ARM64 安装包
-Install\Build-Linux.ps1                            # 在 WSL 中构建 AppImage
-Install\Build-Linux.ps1 -Target Publish            # 只要发布目录，不打包 AppImage
-Install\Build-All.ps1                              # 依次构建四个平台并汇总产物
+Install\Build-Installer.ps1                        # Windows x64 installer (needs Inno Setup 7)
+Install\Build-Installer.ps1 -Architecture arm64    # Windows ARM64 installer
+Install\Build-Linux.ps1                            # build the AppImage in WSL
+Install\Build-Linux.ps1 -Target Publish            # publish directory only, no AppImage
+Install\Build-All.ps1                              # build all four platforms and summarize
 Install\Build-All.ps1 -Platforms win-x64,linux-x64
 ```
 
-`Build-Linux.ps1` 会把本仓库及其同级的 `GKMD`（存在 `GKME-Web` 时一并）同步到 WSL 的 `~/gkme-build` 后再构建——从 `/mnt/c` 构建既慢又会丢失可执行位；可用 `-Distro`、`-InstallDeps`、`-Clean` 调整。`Build-All.ps1` 把各平台产物收集到 `Install\Output\<rid>\`，某个平台失败不会中断其余平台，但脚本最终会以非零码退出并在摘要中列出失败原因。Linux 上也可直接调用 shell 脚本：
+`Build-Linux.ps1` syncs this repository and its sibling `GKMD` (plus `GKME-Web` when present) into `~/gkme-build` inside WSL before building — building from `/mnt/c` is slow and loses the executable bit. `-Distro`, `-InstallDeps` and `-Clean` adjust that behavior. `Build-All.ps1` collects artifacts into `Install\Output\<rid>\`; one failing platform does not stop the others, but the script exits non-zero and lists the failures in its summary. On Linux the shell script can also be called directly:
 
 ```bash
-./Install/Build-Linux-AppImage.sh linux-x64      # → bin/Release/GKME-v<版本>-linux-x64.AppImage
+./Install/Build-Linux-AppImage.sh linux-x64      # → bin/Release/GKME-v<version>-linux-x64.AppImage
 ./Install/Build-Linux-AppImage.sh linux-arm64
 ```
 
-AppImage 由官方 MIT 的 type-2 runtime（内置于 `ThirdParty/AppImage`）加 SquashFS 载荷组装而成，使用 `mksquashfs` 打包，不需要 `appimagetool`，构建过程可离线完成。
+The AppImage is assembled from the official MIT type-2 runtime (vendored in `ThirdParty/AppImage`) and a SquashFS payload created with `mksquashfs`; `appimagetool` is not needed and the build works offline.
 
-### 随包 adb（`platform-tools`）
+### Bundled adb (`platform-tools`)
 
-USB 模式会回退到应用旁边附带的 adb，因此不需要 Android SDK。Google 只按操作系统、不按架构分发 platform-tools，所以这里按系统分目录：
+USB mode falls back to the adb shipped next to the app, so no Android SDK is needed. Google only ships platform-tools per operating system, not per architecture, hence the per-OS layout:
 
-- `platform-tools\windows\`：`adb.exe` 与 `AdbWinApi.dll`、`AdbWinUsbApi.dll`。官方产物是 32 位 x86，可在 x64 与 ARM64 上通过模拟运行，无需单独的 ARM64 目录；
-- `platform-tools\linux\`：官方 x86_64 版 `adb`。Linux ARM64 上只有在支持 x86_64 模拟时才能直接使用，否则会改用 `PATH` 中本机的 adb；
-- `platform-tools\NOTICE.txt`：两者的 Apache 2.0 声明。
+- `platform-tools\windows\`: `adb.exe` plus `AdbWinApi.dll` and `AdbWinUsbApi.dll`. The official build is 32-bit x86 and runs under emulation on both x64 and ARM64, so no separate ARM64 directory is needed;
+- `platform-tools\linux\`: the official x86_64 `adb`. On Linux ARM64 it only works when x86_64 emulation is available, otherwise the app falls back to the adb found in `PATH`;
+- `platform-tools\NOTICE.txt`: the Apache 2.0 notice for both.
 
-更新时，把 <https://developer.android.com/tools/releases/platform-tools> 的 `platform-tools-latest-windows.zip` / `platform-tools-latest-linux.zip` 解压覆盖到对应目录即可；目录只保留 adb 与其两个 Windows DLL，`platform-tools/linux/adb` 需保持可执行位。
-
----
-
-## 系统要求
-
-| 项目 | 要求 |
-|------|------|
-| Windows | Windows 10 / 11，x64 或 ARM64；运行需管理员权限 |
-| Linux | 主线内核（4.x+）且提供 `vhci_hcd`；运行需 root 权限 |
-| 运行时 | 无需安装 .NET（NativeAOT 自包含单文件） |
-| 手机端 | Android 8.0（API 26）及以上；USB 模式需开启 USB 调试 |
-| 网页手柄 | 支持 WebSocket 与 ES Modules 的现代移动浏览器，与电脑在同一局域网 |
-| 构建 | .NET 10 SDK + C/C++ 工具链；Windows 安装包需 Inno Setup 7 |
-
-### Linux 运行时说明
-
-- 每次开机后需加载一次内核 USB/IP 主机控制器：`sudo modprobe vhci_hcd`。应用在缺少模块时也会尝试直接或经 `pkexec` 加载；
-- 无 FUSE 或 AppImage runtime 无法挂载时，使用 `APPIMAGE_EXTRACT_AND_RUN=1`；不再默认提供 FUSE 2 的发行版需安装 `libfuse2`；
-- 关闭窗口在 Linux 上依赖能承载 StatusNotifierItem 的桌面（KDE Plasma、Xfce、LXQt、带 AppIndicator 扩展的 GNOME 等）。应用会先检查 `org.kde.StatusNotifierWatcher`，没有宿主时直接退出而不是隐藏窗口；
-- 英文字体从系统已安装的常见桌面 UI 字体（Noto Sans、Adwaita Sans、Cantarell、Ubuntu Sans 等）中按序选取，不依赖 fontconfig 的默认匹配。装了 `fonts-noto-cjk` 而没有拉丁 Noto Sans 时，fontconfig 会把默认字族落到 “Noto Sans CJK”，导致英文用中日韩字体的拉丁字形显示；
-- 中日韩文字优先使用系统 CJK 字体；进程看不到任何 CJK 字体时（例如以 root 运行、字体装在用户目录下），会注册内置的文泉驿微米黑作为回退字体，避免显示成方块。
+To update, extract `platform-tools-latest-windows.zip` / `platform-tools-latest-linux.zip` from <https://developer.android.com/tools/releases/platform-tools> over the matching directory. Keep only adb and its two Windows DLLs, and preserve the executable bit on `platform-tools/linux/adb`.
 
 ---
 
-## 项目结构
+## System requirements
+
+| Item | Requirement |
+|------|-------------|
+| Windows | Windows 10 / 11, x64 or ARM64; administrator rights to run |
+| Linux | Mainline kernel (4.x+) providing `vhci_hcd`; root rights to run |
+| Runtime | No .NET installation (self-contained NativeAOT single file) |
+| Phone app | Android 8.0 (API 26) or later; USB debugging for USB mode |
+| Web gamepad | A modern mobile browser with WebSocket and ES Modules, on the same LAN as the PC |
+| Build | .NET 10 SDK + C/C++ toolchain; the Windows installer needs Inno Setup 7 |
+
+### Linux runtime notes
+
+- The kernel USB/IP host controller must be loaded once per boot: `sudo modprobe vhci_hcd`. When the module is missing the app tries to load it directly or through `pkexec`;
+- Without FUSE, or when the AppImage runtime cannot mount, use `APPIMAGE_EXTRACT_AND_RUN=1`; distributions that no longer ship FUSE 2 by default need `libfuse2`;
+- Closing the window on Linux requires a desktop that can host StatusNotifierItem (KDE Plasma, Xfce, LXQt, GNOME with the AppIndicator extension, …). The app checks `org.kde.StatusNotifierWatcher` first and exits instead of hiding the window when no host exists;
+- Latin fonts are picked in order from common desktop UI fonts installed on the system (Noto Sans, Adwaita Sans, Cantarell, Ubuntu Sans, …) instead of relying on fontconfig's default match. With `fonts-noto-cjk` installed but no Latin Noto Sans, fontconfig resolves the default family to "Noto Sans CJK", which renders English with CJK Latin glyphs;
+- CJK text prefers system CJK fonts. When the process sees no CJK font at all (for example running as root with fonts installed in a user directory), the bundled WenQuanYi Micro Hei is registered as a fallback so text does not turn into boxes.
+
+---
+
+## Project layout
 
 ```
 GKME-Windows/
-├── App.axaml(.cs)              # 应用入口、主题与全局异常处理
-├── Program.cs                  # 进程入口：启动横幅、全局异常、Linux 字体选择与 CJK 回退
-├── GKME.csproj                 # 单工程，按 RID 构建四个平台
-├── app.manifest                # 申请管理员权限（构建时按版本生成）
-├── linker.xml                  # NativeAOT 裁剪配置
+├── App.axaml(.cs)              # application entry, theme and global exception handling
+├── Program.cs                  # process entry: startup banner, global exceptions, Linux font selection and CJK fallback
+├── GKME.csproj                 # single project, builds four platforms per RID
+├── app.manifest                # requests administrator rights (version generated at build time)
+├── linker.xml                  # NativeAOT trimming configuration
 ├── Core/
-│   ├── NetworkService.cs       # 设备发现、会话编排、UDP / ADB 传输
-│   ├── GamepadSession.cs       # 单个会话：输入 → 虚拟手柄 + 下行反馈
-│   ├── Personas/               # DS4 / DualSense / Xbox / Switch 报文与人设
-│   ├── Transport/              # UDP、USB（adb forward）、WebSocket 传输
-│   ├── Downlink/               # 震动、LED、扳机、HD 震动、音频下行
-│   └── Usb/                    # adb 管理与 USB 连接
-├── Ui/                         # 主窗口、设备卡片、关于 / 日志 / 协议 / 赞助对话框
-├── Web/                        # 内嵌 HTTP + WebSocket 静态托管与浏览器桥接
-├── proto/gamepad_state.proto   # 与手机端、网页端共用的协议定义
-├── Localization/               # 六种语言的界面文本与系统语言识别
-├── Assets/                     # 图标、GPLv3 全文、CJK 回退字体
-├── Install/                    # Windows 安装包与 Linux AppImage 构建脚本
-├── platform-tools/             # 随包分发的 adb（windows / linux）
+│   ├── NetworkService.cs       # device discovery, session orchestration, UDP / ADB transport
+│   ├── GamepadSession.cs       # one session: input → virtual gamepad + downlink feedback
+│   ├── Personas/               # DS4 / DualSense / Xbox / Switch reports and personas
+│   ├── Transport/              # UDP, USB (adb forward), WebSocket transports
+│   ├── Downlink/               # rumble, LED, trigger, HD rumble and audio downlink
+│   └── Usb/                    # adb management and USB connections
+├── Ui/                         # main window, device cards, about / log / license / sponsor dialogs
+├── Web/                        # embedded HTTP + WebSocket static hosting and browser bridge
+├── proto/gamepad_state.proto   # protocol shared with the phone app and the web client
+├── Localization/               # UI strings and system language detection for six languages
+├── Assets/                     # icons, full GPLv3 text, CJK fallback font
+├── Install/                    # Windows installer and Linux AppImage build scripts
+├── platform-tools/             # bundled adb (windows / linux)
 └── ThirdParty/AppImage/        # AppImage type-2 runtime
 ```
 
 ---
 
-## 日志与排错
+## Logging and troubleshooting
 
-电脑端不再写日志文件（AppImage 载荷只读，Windows 程序目录通常位于 Program Files，写入都不可靠）：所有日志只保留在本次运行的内存中（最多 5000 条），通过菜单 **帮助 → 显示日志窗口** 查看，可一键复制或清空。同一份内容也会输出到 stderr，从终端启动时可直接看到。
+The desktop app no longer writes log files (the AppImage payload is read-only and the Windows program directory is usually under Program Files, so writes are unreliable): all logs stay in memory for the current run (up to 5000 entries) and are shown via **Help → Show log window**, with copy-all and clear actions. The same output goes to stderr, so it is visible when launched from a terminal.
 
-日志包含启动横幅（构建、系统、架构、提权状态、路径）、USB/IP 传输状态、每次连接尝试，以及创建虚拟手柄失败时的完整堆栈与安装进度。
+Logs cover the startup banner (build, OS, architecture, elevation state, paths), USB/IP transport state, every connection attempt, and the full stack trace plus installation progress when creating a virtual gamepad fails.
 
-内核侧的 USB/IP 问题查看内核环形缓冲区：
+For kernel-side USB/IP issues, inspect the kernel ring buffer:
 
 ```bash
 sudo dmesg | grep -iE 'vhci|usbip'
-cat /sys/devices/platform/vhci_hcd.0/status   # 端口 / 状态 / 设备表
+cat /sys/devices/platform/vhci_hcd.0/status   # port / status / device table
 ```
 
-若 `/sys/devices/platform/vhci_hcd*` 不存在，说明模块未加载：
+If `/sys/devices/platform/vhci_hcd*` does not exist, the module is not loaded:
 
 ```bash
 sudo modprobe vhci_hcd
 ```
 
-### 已知限制
+### Known limitations
 
-- WSLg 可以运行并操作界面，但 WSL 内核通常不带 `vhci_hcd`，虚拟手柄需要到真实 Linux 环境验证（较新的 WSL2 内核执行 `sudo modprobe vhci_hcd` 后也可完整测试）；
-- Windows ARM64 与 Linux ARM64 产物属于跨架构构建，尚未在真机上完整验证。
+- WSLg can run the app and drive its UI, but WSL kernels usually lack `vhci_hcd`, so virtual gamepads must be verified on a real Linux environment (newer WSL2 kernels work fully after `sudo modprobe vhci_hcd`);
+- The Windows ARM64 and Linux ARM64 artifacts are cross-architecture builds and have not yet been fully verified on real hardware.
 
 ---
 
-## 开源协议
+## License
 
-本项目基于 [GNU General Public License v3.0](LICENSE) 发布，完整协议文本见 [`LICENSE`](LICENSE)。
+This project is released under the [GNU General Public License v3.0](LICENSE); the full text is in [`LICENSE`](LICENSE).
 
 Copyright (C) 2026 4zyz4
 
@@ -354,33 +359,33 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ---
 
-## 鸣谢
+## Credits
 
-### 参考与衍生项目
+### Reference and derived projects
 
-| 项目 | 用途 |
-|------|------|
-| [**HIDMaestro**](https://github.com/hifihedgehog/HIDMaestro) | 虚拟手柄驱动框架；[GKMD](../GKMD) 即由其 1.5.1 衍生 |
-| [**usbip-win2**](https://github.com/vadimgrn/usbip-win2) | Windows 端虚拟 HID 设备桥接驱动（USB/IP 主机控制器） |
-| [**Moonlight**](https://github.com/moonlight-stream/moonlight-android) | DualSense 触摸板识别算法参考 |
-| [**Axixi2233/moonlight-android**](https://github.com/Axixi2233/moonlight-android) | 实体手柄 USB 驱动来源 |
-| [**qiin2333/moonlight-vplus**](https://github.com/qiin2333/moonlight-vplus) | DS 蓝牙驱动来源 |
+| Project | Purpose |
+|---------|---------|
+| [**HIDMaestro**](https://github.com/hifihedgehog/HIDMaestro) | Virtual gamepad driver framework; [GKMD](../GKMD) is derived from its 1.5.1 |
+| [**usbip-win2**](https://github.com/vadimgrn/usbip-win2) | Windows virtual HID device bridge driver (USB/IP host controller) |
+| [**Moonlight**](https://github.com/moonlight-stream/moonlight-android) | Reference for the DualSense touchpad detection algorithm |
+| [**Axixi2233/moonlight-android**](https://github.com/Axixi2233/moonlight-android) | Source of the physical controller USB driver |
+| [**qiin2333/moonlight-vplus**](https://github.com/qiin2333/moonlight-vplus) | Source of the DS Bluetooth driver |
 
-### 使用的开源库
+### Open source libraries
 
-| 库 | 用途 |
-|------|------|
-| [Avalonia](https://avaloniaui.net/) | 跨平台桌面 UI 框架 |
-| [Google.Protobuf](https://github.com/protocolbuffers/protobuf) | 与手机端、网页端共用的协议序列化 |
-| [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | 检查 Linux 会话总线上的托盘宿主 |
-| [**GKMD**](https://github.com/4zyz4/GKMD) | 虚拟 USB 手柄引擎（MIT） |
-| [SDL3 / HIDAPI](https://libsdl.org/) | 手机端实体手柄输入与 HID 访问 |
+| Library | Purpose |
+|---------|---------|
+| [Avalonia](https://avaloniaui.net/) | Cross-platform desktop UI framework |
+| [Google.Protobuf](https://github.com/protocolbuffers/protobuf) | Protocol serialization shared with the phone app and the web client |
+| [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | Checking the tray host on the Linux session bus |
+| [**GKMD**](https://github.com/4zyz4/GKMD) | Virtual USB gamepad engine (MIT) |
+| [SDL3 / HIDAPI](https://libsdl.org/) | Physical controller input and HID access on the phone |
 
-### 随包分发的第三方资源
+### Bundled third-party resources
 
-| 资源 | 协议 | 说明 |
-|------|------|------|
-| WenQuanYi Micro Hei | Apache-2.0 | Linux 缺少系统 CJK 字体时的回退字体，见 `Assets/Fonts/LICENSE-WQY-MicroHei.txt` |
-| AppImage type-2 runtime | MIT | 置于 Linux AppImage 载荷之前，见 `ThirdParty/AppImage/LICENSE` |
-| Android platform-tools（adb） | Apache-2.0 | USB 模式的随包 adb，见 `platform-tools/NOTICE.txt` |
-| usbip-win2 驱动包 | BSD-2-Clause | Windows 虚拟主机控制器驱动（UDE inf/sys/cat 与 root-hub filter），安装后见 `licenses\USBIP-WIN2-LICENSE.txt` |
+| Resource | License | Notes |
+|----------|---------|-------|
+| WenQuanYi Micro Hei | Apache-2.0 | Fallback font when Linux lacks system CJK fonts, see `Assets/Fonts/LICENSE-WQY-MicroHei.txt` |
+| AppImage type-2 runtime | MIT | Prepended to the Linux AppImage payload, see `ThirdParty/AppImage/LICENSE` |
+| Android platform-tools (adb) | Apache-2.0 | Bundled adb for USB mode, see `platform-tools/NOTICE.txt` |
+| usbip-win2 driver package | BSD-2-Clause | Windows virtual host controller driver (UDE inf/sys/cat and root-hub filter), see `licenses\USBIP-WIN2-LICENSE.txt` after installation |
