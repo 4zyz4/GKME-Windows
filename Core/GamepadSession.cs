@@ -19,7 +19,6 @@ public class GamepadSession : IDisposable
     private readonly Func<IMessage, Task> _sendToPhone;
     private readonly Action _onAudioSendStart;
     private readonly GKContext _gkContext;
-    private readonly bool _hidMaestroAvailable;
     private readonly object _controllerLock = new();
     private CancellationTokenSource _cts = new();
     private volatile bool _disposed;
@@ -44,24 +43,14 @@ public class GamepadSession : IDisposable
     private Task? _pendingDestroy;
     private readonly Stopwatch _reportClock = Stopwatch.StartNew();
     private Task? _cleanupTask;
-    // Virtual USB HID keyboard + mouse (USB/IP backend). Created when the
-    // session connects and kept for the session's lifetime so mode switches
-    // never tear them down.
-    private readonly object _kbMouseLock = new();
-    private VirtualKeyboardMouse? _kbMouse;
-    private bool _kbMouseCreating;
-    private bool _kbMouseFailed;
-    private DateTime _kbMouseRetryAfterUtc;
-
-    // Virtual Windows Precision Touchpad (separate USB/IP digitizer device).
-    // Created with the session so Windows enumerates it before the user
-    // enables the phone's precision-touchpad mode.
-    private readonly object _touchpadLock = new();
-    private VirtualPrecisionTouchpad? _touchpad;
-    private bool _touchpadCreating;
-    private bool _touchpadFailed;
-    private DateTime _touchpadRetryAfterUtc;
-    private GamepadInput? _pendingTouchpadInput;
+    // The one virtual keyboard/mouse pair and precision touchpad shared by all
+    // phones. This session registers itself as an input source; the hub merges
+    // every source into a single set of HID reports (the gamepad stays
+    // exclusive to this session). When no hub is supplied the session owns a
+    // private one, which keeps the public constructor usable on its own.
+    private readonly VirtualHidHub _virtualHid;
+    private readonly VirtualHidSource _hidSource;
+    private readonly bool _ownsVirtualHid;
 
     public DiscoveredDevice Device { get; }
     public ControllerMode Mode { get; private set; }
@@ -107,13 +96,23 @@ public class GamepadSession : IDisposable
     /// has already been written to <see cref="Log"/> in full.</summary>
     public event Action<GamepadSession, Exception>? OnControllerError;
 
-    public GamepadSession(DiscoveredDevice device, Func<IMessage, Task> sendToPhone, Action onAudioSendStart, GKContext gkContext, bool hidMaestroAvailable = true, ControllerMode initialMode = ControllerMode.Ds4)
+    public GamepadSession(DiscoveredDevice device, Func<IMessage, Task> sendToPhone, Action onAudioSendStart, GKContext gkContext, bool hidMaestroAvailable = true, ControllerMode initialMode = ControllerMode.Ds4, VirtualHidHub? virtualHid = null)
     {
         Device = device;
         _sendToPhone = sendToPhone;
         _onAudioSendStart = onAudioSendStart;
         _gkContext = gkContext;
-        _hidMaestroAvailable = hidMaestroAvailable;
+        if (virtualHid != null)
+        {
+            _virtualHid = virtualHid;
+            _ownsVirtualHid = false;
+        }
+        else
+        {
+            _virtualHid = new VirtualHidHub(gkContext, () => hidMaestroAvailable);
+            _ownsVirtualHid = true;
+        }
+        _hidSource = _virtualHid.RegisterSource();
         Mode = initialMode;
         _persona = PersonaCatalog.Create(initialMode);
         _personaHost = new PersonaHost(this);
@@ -313,11 +312,11 @@ public class GamepadSession : IDisposable
             }
         }
 
-        // Create the virtual keyboard/mouse as part of bringing the session up
-        // (rather than lazily on the first mouse/keyboard frame), so the USB/IP
-        // devices are attached and ready before the user interacts.
-        _ = EnsureKeyboardMouse();
-        _ = EnsurePrecisionTouchpad();
+        // Create the shared virtual keyboard/mouse and touchpad as part of
+        // bringing the session up (rather than lazily on the first frame), so
+        // the USB/IP devices are attached and ready before the user interacts.
+        // Subsequent phones reuse the same set.
+        _virtualHid.Prewarm();
 
         if (!_readyFired)
         {
@@ -525,222 +524,32 @@ public class GamepadSession : IDisposable
         => _downlink.PushPcm(
             PcmSourceLayout.DualsenseFourChannel, output.Channels, output.SampleRateHz, output.BitsPerSample, pcm.Span);
     /// <summary>Forwards the frame's mouse movement / scroll / buttons to the
-    /// virtual USB HID mouse on the USB/IP backend. The device is created when
-    /// the session connects, so it is already live by the time frames arrive.</summary>
+    /// shared virtual USB HID mouse. The hub merges button state across every
+    /// connected phone while each phone's relative motion passes through.</summary>
     private void SubmitMouseAndTouchpad(GamepadInput input)
     {
-        bool active = input.MouseDx != 0 || input.MouseDy != 0
-                   || input.MouseWheel != 0 || input.MousePan != 0
-                   || input.MouseButtons != 0;
-        var kbMouse = _kbMouse;
-        if (kbMouse == null && active)
-            kbMouse = EnsureKeyboardMouse();
-        if (kbMouse == null) return;
-
-        kbMouse.SubmitMouse(input.MouseDx, input.MouseDy,
-                            input.MouseWheel, input.MousePan, input.MouseButtons);
+        _virtualHid.SubmitMouse(_hidSource,
+            input.MouseDx, input.MouseDy, input.MouseWheel, input.MousePan, input.MouseButtons);
     }
 
     /// <summary>Forwards the frame's full keyboard state (modifier bitmask +
-    /// HID key usages) to the virtual USB HID keyboard on the USB/IP backend.
-    /// Typematic auto-repeat is produced by the OS keyboard driver from the
-    /// held bitmap, so GKME no longer re-injects repeats itself.</summary>
+    /// HID key usages) to the shared virtual USB HID keyboard. The hub unions
+    /// this phone's keys with every other phone's. Typematic auto-repeat is
+    /// produced by the OS keyboard driver from the held bitmap, so GKME no
+    /// longer re-injects repeats itself.</summary>
     private void SubmitKeyboardInput(GamepadInput input)
     {
-        bool active = input.PressedScanCodes.Count > 0 || input.KeyboardModifiers != 0;
-        var kbMouse = _kbMouse;
-        if (kbMouse == null && active)
-            kbMouse = EnsureKeyboardMouse();
-        if (kbMouse == null) return;
-
-        kbMouse.SubmitKeyboard(input.KeyboardModifiers, input.PressedScanCodes);
+        _virtualHid.SubmitKeyboard(_hidSource, input.KeyboardModifiers, input.PressedScanCodes);
     }
 
-    /// <summary>Creates the virtual USB HID keyboard/mouse pair. It is invoked
-    /// when the session connects so the devices are ready up front; the create
-    /// runs in the background because a USB/IP attach is slow enough that doing
-    /// it inline would stall the report loop. Returns the live device, or null
-    /// while the create is still in flight (or after it failed).</summary>
-    private VirtualKeyboardMouse? EnsureKeyboardMouse()
-    {
-        if (!_hidMaestroAvailable) return null;
-
-        lock (_kbMouseLock)
-        {
-            if (_kbMouse != null) return _kbMouse;
-            if (_kbMouseCreating || _disposed) return null;
-            if (_kbMouseFailed)
-            {
-                // A transient USB/IP attach failure must not disable the
-                // keyboard/mouse for the whole session; retry after a pause.
-                if (DateTime.UtcNow < _kbMouseRetryAfterUtc) return null;
-                _kbMouseFailed = false;
-            }
-            _kbMouseCreating = true;
-        }
-
-        Log.Info("creating virtual keyboard/mouse");
-
-        _ = Task.Run(() =>
-        {
-            VirtualKeyboardMouse created;
-            try
-            {
-                created = new VirtualKeyboardMouse(_gkContext);
-            }
-            catch (UsbipRebootRequiredException ex)
-            {
-                Log.Warn($"create virtual keyboard/mouse needs a reboot: {ex.Message}");
-                MarkKeyboardMouseFailed();
-                try { OnRebootRequired?.Invoke(this); } catch { }
-                return;
-            }
-            catch (UsbipInstallRequiredException ex)
-            {
-                Log.Warn($"create virtual keyboard/mouse skipped: USB/IP transport not ready: {ex.Message}");
-                MarkKeyboardMouseFailed();
-                try { OnUsbipInstallRequired?.Invoke(this); } catch { }
-                return;
-            }
-            catch (Exception ex)
-            {
-                Log.Error("create virtual keyboard/mouse failed", ex);
-                MarkKeyboardMouseFailed();
-                return;
-            }
-
-            bool orphaned;
-            lock (_kbMouseLock)
-            {
-                orphaned = _disposed || _kbMouse != null;
-                if (!orphaned) _kbMouse = created;
-                _kbMouseCreating = false;
-            }
-            if (orphaned) created.Dispose();
-            else Log.Info("virtual keyboard/mouse attached (HID keyboard + mouse)");
-        });
-
-        return null;
-    }
-
-    private void MarkKeyboardMouseFailed()
-    {
-        lock (_kbMouseLock)
-        {
-            _kbMouseCreating = false;
-            _kbMouseFailed = true;
-            _kbMouseRetryAfterUtc = DateTime.UtcNow.AddSeconds(10);
-        }
-    }
-
-    /// <summary>Forwards a frame's precision-touchpad contacts to the virtual
+    /// <summary>Forwards a frame's precision-touchpad contacts to the shared
     /// Windows Precision Touchpad. The message is present only while the phone
-    /// reports that input source; an empty list lifts every contact.</summary>
+    /// reports that input source; an empty list lifts every contact. The hub
+    /// keeps each phone's contacts in their own identifier range.</summary>
     private void SubmitPrecisionTouchpad(GamepadInput input)
     {
         if (input.PrecisionTouchpad == null) return;
-
-        var touchpad = _touchpad;
-        if (touchpad == null)
-        {
-            // Remember the latest frame so a device that is still being
-            // attached does not miss the contact that created it.
-            lock (_touchpadLock) _pendingTouchpadInput = input;
-            touchpad = EnsurePrecisionTouchpad();
-            if (touchpad == null) return;
-        }
-
-        touchpad.Submit(input.PrecisionTouchpad);
-    }
-
-    /// <summary>Creates the virtual precision touchpad. Like the keyboard/mouse
-    /// it is created up front when the session connects; the create runs in the
-    /// background because a USB/IP attach is slow. Returns the live device or
-    /// null while the create is in flight (or after it failed).</summary>
-    private VirtualPrecisionTouchpad? EnsurePrecisionTouchpad()
-    {
-        if (!_hidMaestroAvailable) return null;
-
-        lock (_touchpadLock)
-        {
-            if (_touchpad != null) return _touchpad;
-            if (_touchpadCreating || _disposed) return null;
-            if (_touchpadFailed)
-            {
-                if (DateTime.UtcNow < _touchpadRetryAfterUtc) return null;
-                _touchpadFailed = false;
-            }
-            _touchpadCreating = true;
-        }
-
-        Log.Info("creating virtual precision touchpad");
-
-        _ = Task.Run(() =>
-        {
-            VirtualPrecisionTouchpad created;
-            try
-            {
-                created = new VirtualPrecisionTouchpad(_gkContext);
-            }
-            catch (UsbipRebootRequiredException ex)
-            {
-                Log.Warn($"create virtual precision touchpad needs a reboot: {ex.Message}");
-                MarkPrecisionTouchpadFailed();
-                try { OnRebootRequired?.Invoke(this); } catch { }
-                return;
-            }
-            catch (UsbipInstallRequiredException ex)
-            {
-                Log.Warn($"create virtual precision touchpad skipped: USB/IP transport not ready: {ex.Message}");
-                MarkPrecisionTouchpadFailed();
-                try { OnUsbipInstallRequired?.Invoke(this); } catch { }
-                return;
-            }
-            catch (Exception ex)
-            {
-                Log.Error("create virtual precision touchpad failed", ex);
-                MarkPrecisionTouchpadFailed();
-                return;
-            }
-
-            GamepadInput? pending = null;
-            bool orphaned;
-            lock (_touchpadLock)
-            {
-                orphaned = _disposed || _touchpad != null;
-                if (!orphaned)
-                {
-                    _touchpad = created;
-                    pending = _pendingTouchpadInput;
-                    _pendingTouchpadInput = null;
-                }
-                _touchpadCreating = false;
-            }
-            if (orphaned)
-            {
-                created.Dispose();
-                return;
-            }
-
-            Log.Info("virtual precision touchpad attached");
-            if (pending != null)
-            {
-                try { created.Submit(pending.PrecisionTouchpad); } catch { }
-            }
-        });
-
-        return null;
-    }
-
-    private void MarkPrecisionTouchpadFailed()
-    {
-        lock (_touchpadLock)
-        {
-            _touchpadCreating = false;
-            _touchpadFailed = true;
-            _pendingTouchpadInput = null;
-            _touchpadRetryAfterUtc = DateTime.UtcNow.AddSeconds(10);
-        }
+        _virtualHid.SubmitTouchpad(_hidSource, input.PrecisionTouchpad);
     }
 
     public async Task<ControllerMode> SetControllerModeAsync(ControllerMode mode)
@@ -852,19 +661,9 @@ public class GamepadSession : IDisposable
         if (_disposed) return;
         _disposed = true;
         _cts.Cancel();
-        VirtualKeyboardMouse? kbMouse;
-        lock (_kbMouseLock)
-        {
-            kbMouse = _kbMouse;
-            _kbMouse = null;
-        }
-        VirtualPrecisionTouchpad? touchpad;
-        lock (_touchpadLock)
-        {
-            touchpad = _touchpad;
-            _touchpad = null;
-            _pendingTouchpadInput = null;
-        }
+        // Leave the shared merge first: the other phones keep their held keys,
+        // buttons and contacts, and this phone's contribution is released.
+        _virtualHid.UnregisterSource(_hidSource);
         _downlink.ResetAudio();
         _downlink.ClearTriggerEffects();
         _microphoneUplink = null;
@@ -909,9 +708,11 @@ public class GamepadSession : IDisposable
         _controller = null;
         _controllerSecondary = null;
 
-        // Tear the virtual keyboard/mouse down after the gamepad so the whole
-        // tree is gone when WaitForCleanupAsync resumes.
-        if (kbMouse != null)
+        // A hub owned by this session alone is torn down after the gamepad, so
+        // WaitForCleanupAsync still observes the whole tree gone. A shared hub
+        // stays up for the phones that remain (or tears down on its own once
+        // the last source unregisters).
+        if (_ownsVirtualHid)
         {
             var priorCleanup = _cleanupTask;
             _cleanupTask = Task.Run(async () =>
@@ -920,20 +721,7 @@ public class GamepadSession : IDisposable
                 {
                     try { await priorCleanup; } catch { }
                 }
-                try { kbMouse.Dispose(); } catch { }
-            });
-        }
-
-        if (touchpad != null)
-        {
-            var priorCleanup = _cleanupTask;
-            _cleanupTask = Task.Run(async () =>
-            {
-                if (priorCleanup != null)
-                {
-                    try { await priorCleanup; } catch { }
-                }
-                try { touchpad.Dispose(); } catch { }
+                _virtualHid.Dispose();
             });
         }
 
@@ -1028,19 +816,13 @@ public class GamepadSession : IDisposable
         {
             var neutral = new GamepadInput();
             _persona.WriteInput(neutral, _personaHost);
-            SubmitMouseAndTouchpad(neutral);
         }
         catch { }
 
-        // Release any keys / mouse buttons the virtual HID devices may still be
-        // holding, so a dropped link can't leave the host with a stuck key.
-        VirtualKeyboardMouse? kbMouse;
-        lock (_kbMouseLock) kbMouse = _kbMouse;
-        try { kbMouse?.ReleaseAll(); } catch { }
-
-        VirtualPrecisionTouchpad? touchpad;
-        lock (_touchpadLock) touchpad = _touchpad;
-        try { touchpad?.ReleaseAll(); } catch { }
+        // Release only this phone's keys / mouse buttons / contacts, so a
+        // dropped link cannot leave the host with a stuck key while the other
+        // connected phones keep their held input.
+        _virtualHid.ReleaseSource(_hidSource);
     }
 
     private static void DestroyControllerForMode(object? ctrl)

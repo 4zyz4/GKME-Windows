@@ -26,6 +26,9 @@ public class NetworkService : IDisposable
 
     private readonly ConcurrentDictionary<string, DiscoveredDevice> _discovered = new();
     private readonly GKContext _gkContext = new();
+    // The one virtual keyboard/mouse pair and precision touchpad shared by all
+    // connected phones. Sessions register a source and the hub merges them.
+    private readonly VirtualHidHub _virtualHid;
 
     // Every session-lifetime rule (serialise, replace, retire, drain, register)
     // lives here; transports only move bytes.
@@ -60,6 +63,14 @@ public class NetworkService : IDisposable
 
     public NetworkService()
     {
+        _virtualHid = new VirtualHidHub(_gkContext, () => HidMaestroAvailable);
+        _virtualHid.RebootRequired += () =>
+        {
+            RebootRequired = true;
+            OnRebootRequired?.Invoke();
+        };
+        _virtualHid.UsbipInstallRequired += () => OnUsbipInstallRequired?.Invoke();
+
         _intake = new SessionIntake(CreateSession, () => RebootRequired);
         _intake.SessionStarted += s => OnSessionStarted?.Invoke(s);
         _intake.SessionEnded += s => OnSessionEnded?.Invoke(s);
@@ -87,7 +98,8 @@ public class NetworkService : IDisposable
             OnAudioSendStart,
             _gkContext,
             HidMaestroAvailable,
-            initialMode);
+            initialMode,
+            _virtualHid);
     }
 
     private UdpClient? _udpClient;
@@ -761,6 +773,7 @@ public class NetworkService : IDisposable
         _disposed = true;
         StopDiscovery();
         DisconnectAll();
+        _virtualHid.Dispose();
         _adb.Dispose();
         _gkContext.Dispose();
     }
