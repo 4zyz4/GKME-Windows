@@ -44,8 +44,10 @@ jobs:
           - rid: win-x64
             os: windows-latest
             tfm: net10.0-windows
+          # 固定到 24.04 LTS：ubuntu-latest 曾升级到 26.04，但镜像预置的微软
+          # apt 源尚无 26.04 仓库，apt-get update 会 403 失败。
           - rid: linux-x64
-            os: ubuntu-latest
+            os: ubuntu-24.04
             tfm: net10.0
 
     steps:
