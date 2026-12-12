@@ -332,7 +332,8 @@ sudo modprobe vhci_hcd
 ### Known limitations
 
 - WSLg can run the app and drive its UI, but WSL kernels usually lack `vhci_hcd`, so virtual gamepads must be verified on a real Linux environment (newer WSL2 kernels work fully after `sudo modprobe vhci_hcd`);
-- The Windows ARM64 and Linux ARM64 artifacts are cross-architecture builds and have not yet been fully verified on real hardware.
+- Linux x64 and Linux ARM64 have both been tested on real hardware;
+- The Windows ARM64 artifact is a cross-architecture build and has not yet been fully verified on real hardware.
 
 ---
 

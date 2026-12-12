@@ -332,7 +332,8 @@ sudo modprobe vhci_hcd
 ### 已知限制
 
 - WSLg 可以运行并操作界面，但 WSL 内核通常不带 `vhci_hcd`，虚拟手柄需要到真实 Linux 环境验证（较新的 WSL2 内核执行 `sudo modprobe vhci_hcd` 后也可完整测试）；
-- Windows ARM64 与 Linux ARM64 产物属于跨架构构建，尚未在真机上完整验证。
+- Linux x64 与 Linux ARM64 均已在真机上测试通过；
+- Windows ARM64 产物属于跨架构构建，尚未在真机上完整验证。
 
 ---
 
