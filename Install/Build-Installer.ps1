@@ -33,10 +33,12 @@ if (-not $?) { throw "dotnet publish failed" }
 # Older GKME.csproj versions copied the whole GKME-Web repository (including
 # .git) into web\, and `PreserveNewest` never deletes leftovers. Remove them
 # explicitly so a stale checkout can never end up in the installer again.
+# The README screenshots are on the same list: GKME.csproj no longer copies
+# assets\screenshots, but an earlier publish folder may still contain them.
 $WebPublishDir = Join-Path $PublishDir 'web'
 if (Test-Path -LiteralPath $WebPublishDir) {
     Write-Host "=== Stripping repository metadata from publish\web ==="
-    foreach ($Junk in @('.git', '.github', '.vscode', '.idea', '.gitignore', '.gitattributes')) {
+    foreach ($Junk in @('.git', '.github', '.vscode', '.idea', '.gitignore', '.gitattributes', 'assets\screenshots')) {
         $JunkPath = Join-Path $WebPublishDir $Junk
         if (Test-Path -LiteralPath $JunkPath) {
             Remove-Item -LiteralPath $JunkPath -Recurse -Force
