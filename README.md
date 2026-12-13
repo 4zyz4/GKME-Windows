@@ -84,6 +84,7 @@ The virtual device engine [GKMD](../GKMD) is compiled into the same NativeAOT im
 |---------|-------|
 | **WiFi LAN** | Automatic discovery or manual IP entry, UDP + Protobuf transport, automatic reconnection after a drop |
 | **USB (ADB)** | Direct connection through `adb forward` — no LAN needed and lower latency; an already running adb is preferred, then `PATH` / Android SDK, and finally the bundled `platform-tools` |
+| **USB (AOA)** | Direct USB without adb or USB debugging. The host switches the phone into Android Open Accessory mode and streams over the accessory's bulk endpoints; a phone without the ADB interface gets an AOA card instead of the ADB card. The first AOA connect prompts to bind the phone to WinUSB (the same mechanism Zadig uses) |
 | **Web gamepad** | Built-in HTTP + WebSocket server (default port `37285`) hosting [GKME-Web](https://github.com/4zyz4/GKME-Web). Open the address or scan the QR code in a phone browser and it works as a gamepad with no client to install; one click enables the built-in self-signed HTTPS, which browsers require before exposing gyroscope / accelerometer (motion) data |
 | **Manual connection** | Enter the phone IP directly; broadcasts and handshakes carry a device identifier (MAC / adb serial) so multiple devices stay distinguishable |
 | **Merged endpoints** | One phone seen through several network interfaces is merged into a single device card; expand the card to connect per IP |
@@ -129,8 +130,8 @@ The virtual device engine [GKMD](../GKMD) is compiled into the same NativeAOT im
 
 ## How it works
 
-1. After startup the desktop app listens on UDP `37284` and broadcasts with a `GKME|` prefix plus a device identifier; a phone that answers appears in the device list. In USB mode it discovers phones through `adb devices` and sets up `adb forward` instead;
-2. Connecting establishes a session per transport: UDP for WiFi, the forwarded adb port for USB, and the same-origin WebSocket `/ws` for the web gamepad;
+1. After startup the desktop app listens on UDP `37284` and broadcasts with a `GKME|` prefix plus a device identifier; a phone that answers appears in the device list. USB discovery runs two paths at once: `adb devices` + `adb forward` for the ADB card, and a libusb enumeration of MTP phones for the AOA card;
+2. Connecting establishes a session per transport: UDP for WiFi, the forwarded adb port or the AOA accessory bulk pair for USB, and the same-origin WebSocket `/ws` for the web gamepad;
 3. The phone continuously uploads `GamepadInput` (buttons, sticks, triggers, touch, mouse, keyboard, orientation, battery) and the desktop app packs that input into the USB HID reports of the selected model;
 4. Reports go over USB/IP to the `usbip-win2` virtual host controller (Windows) or the kernel `vhci_hcd` (Linux), where devices are enumerated as a real USB device tree;
 5. Output reports issued by the system (rumble, light color, trigger effects, audio) are parsed into `Vibration`, `LedState`, `TriggerEffects`, `HdRumble`, `AudioFrame`, `TestTone` and similar messages and sent back to the phone to execute.
@@ -168,6 +169,18 @@ Connect the phone to the PC with a data cable and select USB mode on the phone. 
 3. Plug in the cable and allow USB debugging from this computer on the phone.
 
 The desktop app automatically uses the adb bundled in `platform-tools`, so no separate Android SDK is required.
+
+### USB mode (AOA)
+
+USB mode also offers Android Open Accessory, which needs neither USB debugging nor adb:
+
+1. On the phone, open GKME, choose **USB** as the connection method (the **AOA** chip under USB mode is selected by default), and tap **Start service**;
+2. Keep the phone's USB mode on **File transfer (MTP)** so Windows can see it, then plug in the cable. Turning **USB debugging off** is the simplest setup, but it may stay on: the phone then re-enumerates as accessory + ADB (`2D01`) and may need one extra WinUSB binding;
+3. In the desktop app a card labelled **AOA** appears — connect it. If USB debugging is on, both an **AOA** and a **USB (ADB)** card can be listed for the same cable; only one transport can be live at a time, so pick the one matching the phone's chip.
+
+The host sends the standard AOA `GET_PROTOCOL → SEND_STRING → START` handshake, the phone re-enumerates as an accessory, and GKME keeps the same card (the USB port path is the identity). If Windows' WPD/MTP/ADB driver owns the phone, GKME offers to install a WinUSB driver for that phone through libwdi. When USB debugging is on, the adb server normally holds the phone's WinUSB interface, so GKME pauses its ADB discovery and stops adb for the AOA handshake; the interface is freed, and ADB discovery resumes when the AOA session ends. GKME never changes the phone's USB debugging setting. AOA and ADB are alternative links on one cable: starting one disconnects the other, so after using AOA unplug and replug the cable to go back to MTP/file transfer. Driver installation is available on Windows x64; on other platforms AOA still works when libusb can already open the phone.
+
+If the desktop reports `bulk OUT failed: LIBUSB_ERROR_TIMEOUT` and then no data, the phone-side app never opened the accessory: install the latest Android APK, open GKME and start USB mode **before** clicking the AOA card, and allow GKME to auto-start in the background on MIUI/HyperOS. The desktop deliberately waits for the phone's proactive `Hello` before sending `ServerHello`, so a missing app shows up immediately instead of stalling the USB endpoint.
 
 ### Web gamepad
 
@@ -208,7 +221,7 @@ Get the latest build from [GitHub Releases](https://github.com/4zyz4/GKME-Window
 | Linux x64 | `GKME-v<version>-linux-x64.AppImage` |
 | Linux ARM64 | `GKME-v<version>-linux-arm64.AppImage` |
 
-The Windows installer creates a Start menu entry, a desktop shortcut and an uninstaller, pre-installs the embedded usbip-win2 driver, removes the driver installed by GKME on uninstall (drivers installed by other programs are left alone), and places the bundled third-party license texts under `licenses\` in the install directory. The wizard is available in Simplified Chinese and English, selected from the system UI language, with other languages falling back to English. The AppImage needs no installation — make it executable and run it.
+The Windows installer creates a Start menu entry, a desktop shortcut and an uninstaller, pre-installs the embedded usbip-win2 driver, removes the driver installed by GKME on uninstall (drivers installed by other programs are left alone), and places the bundled third-party license texts under `licenses\` in the install directory. It also ships the AOA runtime next to the executable: `libusb-1.0.dll` for the accessory bulk stream and `libwdi.dll` (x64) for the first-time WinUSB binding; the build script fails if either dependency is missing, so AOA cannot silently disappear from an installer. The wizard is available in Simplified Chinese and English, selected from the system UI language, with other languages falling back to English. The AppImage needs no installation — make it executable and run it.
 
 ---
 
@@ -392,6 +405,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | [**Moonlight**](https://github.com/moonlight-stream/moonlight-android) | Reference for the DualSense touchpad detection algorithm |
 | [**Axixi2233/moonlight-android**](https://github.com/Axixi2233/moonlight-android) | Source of the physical controller USB driver |
 | [**qiin2333/moonlight-vplus**](https://github.com/qiin2333/moonlight-vplus) | Source of the DS Bluetooth driver |
+| [**NEXPAD**](https://github.com/parmarsanket/NEXPAD) | Reference for the AOA 2.0 handshake, MTP-to-accessory re-enumeration and the libwdi WinUSB binding flow |
 
 ### Open source libraries
 
@@ -402,6 +416,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | Checking the tray host on the Linux session bus |
 | [**GKMD**](https://github.com/4zyz4/GKMD) | Virtual USB gamepad engine (MIT) |
 | [SDL3 / HIDAPI](https://libsdl.org/) | Physical controller input and HID access on the phone |
+| [libusb](https://github.com/libusb/libusb) | USB enumeration, AOA control transfers and bulk streaming |
+| [libwdi](https://github.com/pbatard/libwdi) | Generates and installs the WinUSB driver package AOA needs |
 
 ### Bundled third-party resources
 
@@ -411,3 +427,5 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | AppImage type-2 runtime | MIT | Prepended to the Linux AppImage payload, see `ThirdParty/AppImage/LICENSE` |
 | Android platform-tools (adb) | Apache-2.0 | Bundled adb for USB mode, see `platform-tools/NOTICE.txt` |
 | usbip-win2 driver package | BSD-2-Clause | Windows virtual host controller driver (UDE inf/sys/cat and root-hub filter), see `licenses\USBIP-WIN2-LICENSE.txt` after installation |
+| libusb 1.0.29 (x64 / ARM64) | LGPL-2.1-or-later | USB access for the AOA transport, see `ThirdParty/libusb/NOTICE.txt` and `licenses\LIBUSB-NOTICE.txt` |
+| libwdi (x64) | LGPL-3.0-or-later | Generates and installs the WinUSB package, see `ThirdParty/libwdi/NOTICE.txt` and `licenses\LIBWDI-NOTICE.txt` |

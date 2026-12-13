@@ -366,3 +366,7 @@ FodyWeavers.xsd
 # Installer build output
 Build/
 /Install/Output
+# Bundled AOA native libraries (libusb / libwdi)
+!ThirdParty/libusb/x64/
+!ThirdParty/libusb/arm64/
+!ThirdParty/libwdi/x64/

@@ -1,0 +1,22 @@
+libwdi
+======
+
+GKME bundles libwdi.dll to generate and install a WinUSB driver package for
+Android phones when the AOA transport needs it (the same mechanism Zadig uses).
+
+Project:  https://github.com/pbatard/libwdi
+License:  GNU Lesser General Public License v3.0 or later (LGPL-3.0-or-later)
+
+This library is free software; you can redistribute it and/or modify it under
+the terms of the GNU Lesser General Public License as published by the Free
+Software Foundation; either version 3 of the License, or (at your option) any
+later version.
+
+This library is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Lesser General Public License for more details.
+
+The complete LGPL-3.0 text is available at
+https://www.gnu.org/licenses/lgpl-3.0.html and in the libwdi source tree
+(COPYING). GKME loads libwdi as a shared library at runtime; it is not
+statically linked.

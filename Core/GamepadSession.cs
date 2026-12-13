@@ -24,6 +24,14 @@ public class GamepadSession : IDisposable
     private volatile bool _disposed;
     private bool _readyFired;
     private DateTime _lastReceiveTime = DateTime.UtcNow;
+    private volatile bool _receivedAny;
+    /// <summary>
+    /// Extra budget for the first inbound packet, used by AOA where the phone
+    /// may still be showing the accessory permission dialog after the PC has
+    /// already created the virtual controller. Once any packet arrives the
+    /// normal 3 s watchdog applies.
+    /// </summary>
+    public int InitialConnectionGraceMs { get; set; }
     // Every phone-bound feedback packet is constructed here, and the last-known
     // state it is built from lives here. The session only feeds it state and
     // publishes; see PhoneDownlink for why the seven shallow senders moved.
@@ -199,7 +207,10 @@ public class GamepadSession : IDisposable
             if (_disposed) return;
             if (_switchingMode) continue;
             if (Controller == null) continue;
-            if ((DateTime.UtcNow - _lastReceiveTime).TotalMilliseconds > ConnectionTimeoutMs)
+            var timeout = _receivedAny
+                ? ConnectionTimeoutMs
+                : Math.Max(ConnectionTimeoutMs, InitialConnectionGraceMs);
+            if ((DateTime.UtcNow - _lastReceiveTime).TotalMilliseconds > timeout)
             {
                 _readyFired = false;
                 ResetController();
@@ -208,11 +219,20 @@ public class GamepadSession : IDisposable
         }
     }
 
+    /// <summary>Re-arms the first-packet grace window for a transport that is
+    /// re-attaching to an existing session (AOA accessory reopened).</summary>
+    public void ResetReceiveGrace()
+    {
+        _lastReceiveTime = DateTime.UtcNow;
+        _receivedAny = false;
+    }
+
     public void HandleClientToServer(ClientToServer cts)
     {
         try
         {
             _lastReceiveTime = DateTime.UtcNow;
+            _receivedAny = true;
             switch (cts.PayloadCase)
             {
                 case ClientToServer.PayloadOneofCase.Hello:
@@ -229,6 +249,7 @@ public class GamepadSession : IDisposable
     public void HandleUdpGamepadInput(GamepadInput input)
     {
         _lastReceiveTime = DateTime.UtcNow;
+        _receivedAny = true;
         if (!IsReady) return;
         _inputQueue.Enqueue(input);
         _inputReceived.Set();
@@ -238,6 +259,7 @@ public class GamepadSession : IDisposable
     public void ReportGamepadInput(GamepadInput input)
     {
         _lastReceiveTime = DateTime.UtcNow;
+        _receivedAny = true;
         if (!IsReady) return;
         _inputQueue.Enqueue(input);
         _inputReceived.Set();

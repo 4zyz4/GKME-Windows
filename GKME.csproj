@@ -189,6 +189,46 @@
     </Content>
   </ItemGroup>
 
+  <!-- libusb backs the AOA transport (USB without adb). Pick the DLL that
+       matches the target architecture and place it next to the executable,
+       where the default DllImport("libusb-1.0") probe finds it. Linux uses
+       the distro's libusb-1.0.so (not bundled). -->
+  <ItemGroup Condition="'$(GkmeRuntimeIdentifier)' == 'win-x64'">
+    <Content Include="ThirdParty\libusb\x64\libusb-1.0.dll">
+      <Link>libusb-1.0.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(GkmeRuntimeIdentifier)' == 'win-arm64'">
+    <Content Include="ThirdParty\libusb\arm64\libusb-1.0.dll">
+      <Link>libusb-1.0.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="Exists('ThirdParty\libusb\NOTICE.txt')">
+    <Content Include="ThirdParty\libusb\NOTICE.txt">
+      <Link>licenses\LIBUSB-NOTICE.txt</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(GkmeRuntimeIdentifier)' == 'win-x64' and Exists('ThirdParty\libwdi\x64\libwdi.dll')">
+    <Content Include="ThirdParty\libwdi\x64\libwdi.dll">
+      <Link>libwdi.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="Exists('ThirdParty\libwdi\NOTICE.txt')">
+    <Content Include="ThirdParty\libwdi\NOTICE.txt">
+      <Link>licenses\LIBWDI-NOTICE.txt</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
   <!-- The browser-based controller app (GKME-Web) is bundled into the output
        under `web` and served by the embedded WebServer. It lives in a sibling
        repository directory, so only the site itself may be copied: repository

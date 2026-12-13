@@ -84,6 +84,7 @@
 |------|------|
 | **WiFi 局域网** | 自动发现或手动输入 IP，UDP + Protobuf 通信，断线自动重连 |
 | **USB（ADB）** | 通过 `adb forward` 直连，无需局域网、延迟更低；优先使用已在运行的 adb，其次 `PATH` / Android SDK，最后回退到随程序附带的 `platform-tools` |
+| **USB（AOA）** | 免 adb、免 USB 调试的直连方式。电脑把手机切换为 Android Open Accessory 模式，通过配件的批量端点传输；未暴露 ADB 接口的手机会出现 AOA 卡片而不是 ADB 卡片。首次 AOA 连接会提示为该手机安装 WinUSB 驱动（与 Zadig 相同的机制） |
 | **网页手柄** | 内置 HTTP + WebSocket 服务（默认端口 `37285`），托管 [GKME-Web](https://github.com/4zyz4/GKME-Web)，手机浏览器打开地址或扫码即可当手柄用，无需安装客户端；可一键开启内置自签名 HTTPS，这是浏览器开放陀螺仪 / 加速度计（体感）的前提 |
 | **手动连接** | 直接输入手机 IP 连接；广播与握手携带设备标识（MAC / adb serial），便于区分多台设备 |
 | **多端点合并** | 同一台手机经多个网卡被扫到时合并为一张设备卡片，展开卡片即可逐个 IP 连接 |
@@ -129,8 +130,8 @@
 
 ## 工作原理
 
-1. 电脑端启动后监听 UDP `37284`，广播携带 `GKME|` 前缀与设备标识，手机回应后出现在设备列表里；USB 模式则通过 `adb devices` 发现手机并建立 `adb forward`；
-2. 连接时按接入方式建立会话：WiFi 走 UDP，USB 走 adb 转发端口，网页手柄走同源 WebSocket `/ws`；
+1. 电脑端启动后监听 UDP `37284`，广播携带 `GKME|` 前缀与设备标识，手机回应后出现在设备列表里；USB 发现同时跑两条路径：`adb devices` + `adb forward` 生成 ADB 卡片，libusb 枚举 MTP 手机生成 AOA 卡片；
+2. 连接时按接入方式建立会话：WiFi 走 UDP，USB 走 adb 转发端口或 AOA 配件的批量端点，网页手柄走同源 WebSocket `/ws`；
 3. 手机持续上传 `GamepadInput`（按键、摇杆、扳机、触摸、鼠标、键盘、姿态、电量），电脑端按所选型号把输入打包成对应的 USB HID 报文；
 4. 报文经 USB/IP 交给 `usbip-win2` 虚拟主机控制器（Windows）或内核 `vhci_hcd`（Linux），设备被枚举成一棵真实的 USB 设备树；
 5. 系统下发的输出报文（震动、灯色、扳机效果、音频）由电脑端解析成 `Vibration`、`LedState`、`TriggerEffects`、`HdRumble`、`AudioFrame`、`TestTone` 等消息回传给手机执行。
@@ -168,6 +169,18 @@ AppImage 会在普通用户启动时通过 `pkexec` 重新执行自己以获得 
 3. 用数据线连接电脑，并在手机上允许该电脑进行 USB 调试。
 
 电脑端会自动使用 `platform-tools` 中附带的 adb，无需另外安装 Android SDK。
+
+### USB 模式（AOA）
+
+USB 模式还同时提供 Android Open Accessory 方式，不需要 USB 调试，也不需要 adb：
+
+1. 在手机端打开 GKME，连接方式选择 **USB**（USB 模式下默认选中 **AOA** chip），点击 **启动服务**；
+2. 手机的 USB 模式保持 **文件传输（MTP）**，让 Windows 能识别到设备，然后插线。**关闭 USB 调试**是最简单的用法，但也可以保持开启：手机会以「配件 + ADB」（`2D01`）重新枚举，可能需要多安装一次 WinUSB 驱动；
+3. 电脑端会出现一张 **AOA** 卡片，点击连接即可。如果 USB 调试开着，同一根线可能同时列出 **AOA** 与 **USB（ADB）** 两张卡片；同一时刻只能有一路传输生效，请选择与手机端 chip 对应的那张。
+
+电脑端会发送标准的 AOA `GET_PROTOCOL → SEND_STRING → START` 握手，手机重新枚举为配件；GKME 用 USB 端口路径作为设备标识，因此卡片和会话在切换前后保持不变。如果手机当前由 Windows 的 WPD/MTP/ADB 驱动占用，GKME 会提示通过 libwdi 为该手机安装 WinUSB 驱动。USB 调试开启时，adb 服务通常占着手机的 WinUSB 接口；GKME 会在 AOA 握手前暂停自己的 ADB 发现并停止 adb，释放接口，AOA 会话结束后再恢复 ADB 发现。GKME 不会修改手机的 USB 调试开关。AOA 与 ADB 是同一根数据线上的两种链路：启动一种会断开另一种，使用 AOA 后拔插一次数据线即可回到 MTP/文件传输。驱动安装仅在 Windows x64 提供；其他平台只要 libusb 能打开手机，AOA 仍可使用。
+
+如果电脑端出现 `bulk OUT failed: LIBUSB_ERROR_TIMEOUT` 并提示没有收到数据，说明手机端应用没有打开配件：请安装最新的 Android APK，先打开 GKME 并启动 USB 模式，再在电脑端点击 AOA 卡片；MIUI / HyperOS 还需允许 GKME 自启动和后台运行。电脑端会先等待手机主动发来的 `Hello`，再发送 `ServerHello`，因此缺少手机端应用时会立即暴露，而不是让 USB 端点一直阻塞。
 
 ### 网页手柄
 
@@ -208,7 +221,7 @@ AppImage 会在普通用户启动时通过 `pkexec` 重新执行自己以获得 
 | Linux x64 | `GKME-v<版本>-linux-x64.AppImage` |
 | Linux ARM64 | `GKME-v<版本>-linux-arm64.AppImage` |
 
-Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，安装时预装内嵌的 usbip-win2 驱动，卸载时删除由 GKME 安装的驱动（其他程序安装的驱动不会被误删），并把随包分发的第三方协议文本放在安装目录的 `licenses\` 下。安装向导支持简体中文与 English 两种语言，按系统界面语言自动选择，其他语言回退到 English。AppImage 无需安装，赋予可执行权限后直接运行。
+Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，安装时预装内嵌的 usbip-win2 驱动，卸载时删除由 GKME 安装的驱动（其他程序安装的驱动不会被误删），并把随包分发的第三方协议文本放在安装目录的 `licenses\` 下。安装包还会把 AOA 运行时放到程序目录：`libusb-1.0.dll` 用于配件批量流，`libwdi.dll`（x64）用于首次绑定 WinUSB；构建脚本会检查这两个依赖，缺失时直接失败，避免安装包里悄悄缺少 AOA 支持。安装向导支持简体中文与 English 两种语言，按系统界面语言自动选择，其他语言回退到 English。AppImage 无需安装，赋予可执行权限后直接运行。
 
 ---
 
@@ -392,6 +405,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | [**Moonlight**](https://github.com/moonlight-stream/moonlight-android) | DualSense 触摸板识别算法参考 |
 | [**Axixi2233/moonlight-android**](https://github.com/Axixi2233/moonlight-android) | 实体手柄 USB 驱动来源 |
 | [**qiin2333/moonlight-vplus**](https://github.com/qiin2333/moonlight-vplus) | DS 蓝牙驱动来源 |
+| [**NEXPAD**](https://github.com/parmarsanket/NEXPAD) | AOA 2.0 握手、MTP 切换到配件模式以及 libwdi 绑定 WinUSB 的参考实现 |
 
 ### 使用的开源库
 
@@ -402,6 +416,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | 检查 Linux 会话总线上的托盘宿主 |
 | [**GKMD**](https://github.com/4zyz4/GKMD) | 虚拟 USB 手柄引擎（MIT） |
 | [SDL3 / HIDAPI](https://libsdl.org/) | 手机端实体手柄输入与 HID 访问 |
+| [libusb](https://github.com/libusb/libusb) | USB 枚举、AOA 控制传输与批量流 |
+| [libwdi](https://github.com/pbatard/libwdi) | 生成并安装 AOA 所需的 WinUSB 驱动包 |
 
 ### 随包分发的第三方资源
 
@@ -411,3 +427,5 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | AppImage type-2 runtime | MIT | 置于 Linux AppImage 载荷之前，见 `ThirdParty/AppImage/LICENSE` |
 | Android platform-tools（adb） | Apache-2.0 | USB 模式的随包 adb，见 `platform-tools/NOTICE.txt` |
 | usbip-win2 驱动包 | BSD-2-Clause | Windows 虚拟主机控制器驱动（UDE inf/sys/cat 与 root-hub filter），安装后见 `licenses\USBIP-WIN2-LICENSE.txt` |
+| libusb 1.0.29（x64 / ARM64） | LGPL-2.1-or-later | AOA 传输的 USB 访问，见 `ThirdParty/libusb/NOTICE.txt` 与 `licenses\LIBUSB-NOTICE.txt` |
+| libwdi（x64） | LGPL-3.0-or-later | 生成/安装 WinUSB 驱动包，见 `ThirdParty/libwdi/NOTICE.txt` 与 `licenses\LIBWDI-NOTICE.txt` |

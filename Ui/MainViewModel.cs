@@ -33,6 +33,8 @@ public class MainViewModel : INotifyPropertyChanged
     public event Action? RebootRequired;
     /// <summary>Raised when the shell should show the USBip install prompt.</summary>
     public event Action? UsbipInstallRequired;
+    /// <summary>Raised when an AOA connect needs the phone's WinUSB driver.</summary>
+    public event Action<GKME.Core.Usb.Aoa.AoaDriverRequiredException>? AoaDriverRequired;
     /// <summary>Raised when discovery failed because another instance holds the port.</summary>
     public event Action? AlreadyRunning;
 
@@ -103,6 +105,7 @@ public class MainViewModel : INotifyPropertyChanged
         _network.OnSessionConnectionLost += OnSessionConnectionLost;
         _network.OnRebootRequired += OnRebootRequired;
         _network.OnUsbipInstallRequired += OnUsbipInstallRequired;
+        _network.OnAoaDriverRequired += OnAoaDriverRequired;
         _network.OnControllerError += OnControllerError;
     }
 
@@ -256,6 +259,7 @@ public class MainViewModel : INotifyPropertyChanged
         _network.OnSessionConnectionLost -= OnSessionConnectionLost;
         _network.OnRebootRequired -= OnRebootRequired;
         _network.OnUsbipInstallRequired -= OnUsbipInstallRequired;
+        _network.OnAoaDriverRequired -= OnAoaDriverRequired;
         _network.OnControllerError -= OnControllerError;
         _network.StopDiscovery();
         await _network.DisconnectAllAsync();
@@ -357,6 +361,11 @@ public class MainViewModel : INotifyPropertyChanged
 
     private void OnRebootRequired() => UiInvoke(() => RebootRequired?.Invoke());
     private void OnUsbipInstallRequired() => UiInvoke(() => UsbipInstallRequired?.Invoke());
+    private void OnAoaDriverRequired(GKME.Core.Usb.Aoa.AoaDriverRequiredException ex)
+    {
+        SetStatus("Status_AoaDriverRequired");
+        UiInvoke(() => AoaDriverRequired?.Invoke(ex));
+    }
 
     /// <summary>The exception is already in the log; the status line tells the
     /// user where to find it (Help → Show log window).</summary>

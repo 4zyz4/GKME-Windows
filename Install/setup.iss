@@ -123,7 +123,11 @@ chinese.UsbipInstallFailed=USB/IP 驱动未安装成功。请启动 GKME，按�
 [Files]
 Source: "{#BuildDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BuildDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#BuildDir}\*.dll"; DestDir: "{app}"; Excludes: "libusb-1.0.dll,libwdi.dll"; Flags: ignoreversion skipifsourcedoesntexist
+; AOA runtime: libusb talks to the phone's accessory endpoints; libwdi is
+; only needed on x64 to bind the phone to WinUSB on first use.
+Source: "{#BuildDir}\libusb-1.0.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\libwdi.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#BuildDir}\*.json"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#BuildDir}\platform-tools\windows\*"; DestDir: "{app}\platform-tools\windows"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "{#BuildDir}\platform-tools\NOTICE.txt"; DestDir: "{app}\platform-tools"; Flags: ignoreversion skipifsourcedoesntexist

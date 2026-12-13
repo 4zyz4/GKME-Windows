@@ -27,6 +27,7 @@ public readonly record struct DeviceIdentity(
         string.Equals(DeviceId, other.DeviceId, StringComparison.Ordinal);
 
     public static string UsbEndpointId(string serial) => $"usb:{serial}";
+    public static string AoaEndpointId(string portKey) => $"aoa:{portKey}";
     public static string WebEndpointId(string clientId) => $"web:{clientId}";
 
     /// <summary>Endpoint id of a UDP-connected phone, as inbound packets spell it
@@ -41,6 +42,15 @@ public readonly record struct DeviceIdentity(
             // The address shown is the browser's peer address; the ids are the
             // stable client id it was assigned at WebSocket connect.
             return new(id, id, device.IpAddress.ToString(), $"WEB:{device.MacAddress}");
+        }
+
+        if (device.IsAoa)
+        {
+            var id = AoaEndpointId(device.AoaPortKey ?? "");
+            var name = string.IsNullOrWhiteSpace(device.AoaProduct)
+                ? $"port {device.AoaPortKey}"
+                : device.AoaProduct!;
+            return new(id, id, $"AOA · {name}", $"AOA:{name}");
         }
 
         if (device.IsUsb)

@@ -27,6 +27,28 @@ public class DiscoveredDevice
     /// <summary>Raw adb state (device / unauthorized / offline).</summary>
     public string? AdbState { get; set; }
 
+    /// <summary>True when this device is reached over Android Open Accessory
+    /// instead of adb. Both USB transports can be offered for the same cable:
+    /// ADB needs USB debugging, AOA does not.</summary>
+    public bool IsAoa { get; init; }
+
+    /// <summary>Stable physical USB port path (bus + hub port numbers). It is
+    /// preserved when the phone re-enumerates from MTP into AOA mode, which is
+    /// what keeps the card and the session keyed to the same device.</summary>
+    public string? AoaPortKey { get; init; }
+
+    /// <summary>Whether the discovered AOA node is already an accessory.</summary>
+    public bool AoaIsAccessory { get; set; }
+
+    /// <summary>Product string of the phone in MTP mode (kept across the AOA
+    /// switch, where the accessory advertises our own model name instead).</summary>
+    public string? AoaProduct { get; set; }
+
+    /// <summary>True when the AOA candidate also exposes an ADB interface.
+    /// Such a node is normally held by the adb server and must be released
+    /// before libusb can send the AOA handshake.</summary>
+    public bool AoaHasAdbInterface { get; set; }
+
     /// <summary>Endpoint and device identity of this device, plus its display
     /// forms. Computed on demand because the Hello handshake can fill in the MAC
     /// (and so change <see cref="DeviceIdentity.DeviceId"/>) after discovery.</summary>

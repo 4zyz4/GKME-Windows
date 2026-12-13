@@ -8,6 +8,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using GKME.Core;
+using GKME.Core.Usb.Aoa;
 using GKME.Localization;
 using GKMD.Internal.Usbip;
 
@@ -19,6 +20,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _vm;
     private int _rebootPromptShown;
     private int _usbipInstallPromptShown;
+    private int _aoaDriverPromptShown;
 
     public static Window? Instance => _instance;
 
@@ -37,6 +39,7 @@ public partial class MainWindow : Window
         // raises the request.
         _vm.RebootRequired += OnRebootRequired;
         _vm.UsbipInstallRequired += OnUsbipInstallRequired;
+        _vm.AoaDriverRequired += OnAoaDriverRequired;
         _vm.AlreadyRunning += OnAlreadyRunning;
 
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
@@ -60,6 +63,113 @@ public partial class MainWindow : Window
 
     private void OnAlreadyRunning() =>
         Dispatcher.UIThread.Post(ShowAlreadyRunningDialog, DispatcherPriority.Background);
+
+    private void OnAoaDriverRequired(AoaDriverRequiredException ex)
+    {
+        if (Interlocked.Exchange(ref _aoaDriverPromptShown, 1) != 0) return;
+        Dispatcher.UIThread.Post(() => ShowAoaDriverDialog(ex), DispatcherPriority.Background);
+    }
+
+    private void ShowAoaDriverDialog(AoaDriverRequiredException ex)
+    {
+        var owner = ResolveOwner();
+        if (owner == null)
+        {
+            Interlocked.Exchange(ref _aoaDriverPromptShown, 0);
+            return;
+        }
+
+        var bg = Avalonia.Media.Color.Parse("#1E1E1E");
+        var fg = Avalonia.Media.Color.Parse("#E0E0E0");
+        var accent = Avalonia.Media.Color.Parse("#0E639C");
+        var status = new TextBlock
+        {
+            Text = "",
+            FontSize = 12,
+            Foreground = new Avalonia.Media.SolidColorBrush(fg),
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Margin = new Thickness(0, 8, 0, 0),
+            IsVisible = false,
+        };
+        var install = new Button
+        {
+            Content = Localizer.Instance.Get("Install"),
+            Background = new Avalonia.Media.SolidColorBrush(accent),
+            Foreground = Avalonia.Media.Brushes.White,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(16, 6, 16, 6),
+        };
+        var cancel = new Button
+        {
+            Content = Localizer.Instance.Get("Cancel"),
+            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#3A3A3A")),
+            Foreground = new Avalonia.Media.SolidColorBrush(fg),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(16, 6, 16, 6),
+        };
+        var buttons = new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+            Spacing = 8,
+            Children = { cancel, install },
+        };
+        var panel = new StackPanel
+        {
+            Margin = new Thickness(24),
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = Localizer.Instance.Format("Aoa_DriverMessage", ex.Product ?? "Android"),
+                    FontSize = 13,
+                    Foreground = new Avalonia.Media.SolidColorBrush(fg),
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                },
+                status,
+                buttons,
+            },
+        };
+        var dlg = new Window
+        {
+            Title = Localizer.Instance.Get("Aoa_DriverTitle"),
+            Content = panel,
+            Width = 460,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new Avalonia.Media.SolidColorBrush(bg),
+        };
+
+        dlg.Closed += (_, _) => Interlocked.Exchange(ref _aoaDriverPromptShown, 0);
+        cancel.Click += (_, _) => dlg.Close();
+        install.Click += async (_, _) =>
+        {
+            install.IsEnabled = false;
+            cancel.IsEnabled = false;
+            status.IsVisible = true;
+            status.Text = Localizer.Instance.Get("Aoa_DriverInstalling");
+            var ok = await Task.Run(() =>
+                AoaDriverInstaller.Install(ex.VendorId, ex.ProductId, ex.InterfaceNumber, ex.Product));
+            status.Text = Localizer.Instance.Get(ok ? "Aoa_DriverInstalled" : "Aoa_DriverFailed");
+            if (!ok && !string.IsNullOrWhiteSpace(AoaDriverInstaller.LastError))
+                status.Text += "\n" + AoaDriverInstaller.LastError;
+            install.IsEnabled = true;
+            cancel.IsEnabled = true;
+            if (ok)
+            {
+                _vm.SetStatus("Status_Ready");
+                await Task.Delay(600);
+                Interlocked.Exchange(ref _aoaDriverPromptShown, 0);
+                dlg.Close();
+            }
+        };
+
+        _ = dlg.ShowDialog(owner);
+    }
 
     private void ShowUsbipInstallDialog()
     {

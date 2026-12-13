@@ -9,6 +9,7 @@ using System.Text;
 using GamepadEmu.Protocol;
 using GKME.Core.Transport;
 using GKME.Core.Usb;
+using GKME.Core.Usb.Aoa;
 using Google.Protobuf;
 using GKMD;
 using GKMD.Internal.Usbip;
@@ -39,6 +40,16 @@ public class NetworkService : IDisposable
     private readonly object _usbLock = new();
     private readonly Dictionary<string, DiscoveredDevice> _usbDiscovered = new();
     private Thread? _usbScanThread;
+
+    // USB/AOA runs in parallel with ADB: the same cable can offer either
+    // transport, and only the one the user clicks is opened.
+    private readonly AoaManager _aoa = new();
+    private readonly Dictionary<string, DiscoveredDevice> _aoaDiscovered = new();
+    private Thread? _aoaScanThread;
+    // adb holds the phone's WinUSB interface while it runs. Pause our own ADB
+    // probe loop and kill the server before an AOA handshake, otherwise
+    // libusb_open returns LIBUSB_ERROR_ACCESS.
+    private volatile bool _usbScanPausedForAoa;
 
     public bool HidMaestroAvailable { get; private set; }
 
@@ -79,6 +90,14 @@ public class NetworkService : IDisposable
         // listeners see the session gone (and the endpoint free) before the
         // device is unpublished.
         _intake.SessionEnded += s => { if (s.Device.IsWeb) OnDeviceLost?.Invoke(s.Device); };
+        // AOA paused ADB discovery so the adb server could release the phone's
+        // WinUSB interface; resume once no AOA session owns the cable.
+        _intake.SessionEnded += s =>
+        {
+            if (s.Device.IsAoa &&
+                !_intake.ActiveSessions.Any(other => other.Device.IsAoa))
+                _usbScanPausedForAoa = false;
+        };
         _intake.SessionConnectionLost += identity => OnSessionConnectionLost?.Invoke(identity);
         _intake.DeviceInfoUpdated += d => OnDeviceInfoUpdated?.Invoke(d);
         _intake.RebootRequired += _ => { RebootRequired = true; OnRebootRequired?.Invoke(); };
@@ -232,7 +251,11 @@ public class NetworkService : IDisposable
         {
             var now = DateTime.UtcNow;
             var list = _discovered.Values.Where(d => (now - d.LastSeen).TotalSeconds < 15).ToList();
-            lock (_usbLock) list.AddRange(_usbDiscovered.Values);
+            lock (_usbLock)
+            {
+                list.AddRange(_usbDiscovered.Values);
+                list.AddRange(_aoaDiscovered.Values);
+            }
             return list;
         }
     }
@@ -256,6 +279,10 @@ public class NetworkService : IDisposable
     /// <summary>Raised when the USBip transport needs a reboot before
     /// controllers can be created. The UI shows a reboot prompt.</summary>
     public event Action? OnRebootRequired;
+
+    /// <summary>Raised when an AOA connect is blocked by the phone's USB driver.
+    /// The UI offers to install WinUSB for that device.</summary>
+    public event Action<AoaDriverRequiredException>? OnAoaDriverRequired;
 
     /// <summary>Sticky flag: the USBip upgrade was applied but only a reboot
     /// will load it. Set during startup, before a UI can subscribe, so the
@@ -317,6 +344,19 @@ public class NetworkService : IDisposable
         _sendThread.Start();
 
         StartUsbScan();
+        StartAoaScan();
+    }
+
+    private void StartAoaScan()
+    {
+        if (_aoaScanThread != null) return;
+        _aoaScanThread = new Thread(AoaScanLoop)
+        {
+            IsBackground = true,
+            Name = "GkAoaScan",
+            Priority = ThreadPriority.BelowNormal,
+        };
+        _aoaScanThread.Start();
     }
 
     private void StartUsbScan()
@@ -341,6 +381,11 @@ public class NetworkService : IDisposable
     {
         while (!_stopped && !_adb.Available)
         {
+            if (_usbScanPausedForAoa)
+            {
+                Thread.Sleep(500);
+                continue;
+            }
             try
             {
                 if (_adb.TryInitialize() && _adb.EnsureServer()) break;
@@ -352,6 +397,11 @@ public class NetworkService : IDisposable
 
         while (!_stopped)
         {
+            if (_usbScanPausedForAoa)
+            {
+                Thread.Sleep(500);
+                continue;
+            }
             try
             {
                 var devices = _adb.ListDevices();
@@ -429,6 +479,107 @@ public class NetworkService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Publishes AOA-capable USB nodes next to the ADB cards. A phone in MTP
+    /// mode is a candidate; once the AOA handshake runs, the same physical
+    /// port stays the card's identity while the node becomes an accessory.
+    /// Devices that are clearly not phones (MTP cameras) are filtered out to
+    /// keep the board readable.
+    /// </summary>
+    private void AoaScanLoop()
+    {
+        while (!_stopped)
+        {
+            try
+            {
+                if (!_aoa.Available)
+                {
+                    Thread.Sleep(3000);
+                    continue;
+                }
+
+                var snapshots = _aoa.Scan();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var s in snapshots)
+                {
+                    if (!s.IsAccessory && LooksLikeNonPhone(s.Product)) continue;
+                    // A phone with USB debugging on exposes an ADB interface
+                    // AND can still be switched to AOA (2D01 accessory+ADB).
+                    // Publish both cards and let the user choose; only one
+                    // transport can be live on the cable at a time.
+
+                    var key = DeviceIdentity.AoaEndpointId(s.PortKey);
+                    seen.Add(key);
+                    DiscoveredDevice? publish = null;
+                    DiscoveredDevice current;
+                    lock (_usbLock)
+                    {
+                        if (!_aoaDiscovered.TryGetValue(key, out var dev))
+                        {
+                            dev = new DiscoveredDevice
+                            {
+                                DeviceName = s.Product ?? $"Android phone ({s.PortKey})",
+                                MacAddress = "",
+                                IpAddress = IPAddress.Loopback,
+                                IsAoa = true,
+                                AoaPortKey = s.PortKey,
+                                AoaIsAccessory = s.IsAccessory,
+                                AoaProduct = s.Product,
+                                AoaHasAdbInterface = s.HasAdbInterface,
+                            };
+                            _aoaDiscovered[key] = dev;
+                            publish = dev;
+                        }
+                        else
+                        {
+                            dev.LastSeen = DateTime.UtcNow;
+                            dev.AoaIsAccessory = s.IsAccessory;
+                            dev.AoaHasAdbInterface = s.HasAdbInterface;
+                            if (!string.IsNullOrWhiteSpace(s.Product))
+                            {
+                                dev.DeviceName = s.Product!;
+                                dev.AoaProduct = s.Product;
+                            }
+                        }
+                        current = dev;
+                    }
+                    if (publish != null) OnDeviceDiscovered?.Invoke(publish);
+
+                    if (_intake.Contains(key))
+                        TryReattachAoaSession(key, current);
+                }
+
+                List<DiscoveredDevice>? lost = null;
+                lock (_usbLock)
+                {
+                    foreach (var key in _aoaDiscovered.Keys.ToList())
+                    {
+                        if (seen.Contains(key)) continue;
+                        if (_aoaDiscovered.Remove(key, out var gone))
+                            (lost ??= new List<DiscoveredDevice>()).Add(gone);
+                    }
+                }
+                if (lost != null)
+                    foreach (var gone in lost)
+                        OnDeviceLost?.Invoke(gone);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"AOA scan failed: {ex.Message}");
+            }
+            Thread.Sleep(2000);
+        }
+    }
+
+    private static bool LooksLikeNonPhone(string? product)
+    {
+        if (string.IsNullOrWhiteSpace(product)) return false;
+        return product.Contains("camera", StringComparison.OrdinalIgnoreCase)
+            || product.Contains("webcam", StringComparison.OrdinalIgnoreCase)
+            || product.Contains("scanner", StringComparison.OrdinalIgnoreCase)
+            || product.Contains("printer", StringComparison.OrdinalIgnoreCase);
+    }
+
     public void StopDiscovery()
     {
         _stopped = true;
@@ -452,6 +603,12 @@ public class NetworkService : IDisposable
             try { _usbScanThread.Join(2500); } catch { }
             _usbScanThread = null;
         }
+        if (_aoaScanThread != null)
+        {
+            try { _aoaScanThread.Join(2500); } catch { }
+            _aoaScanThread = null;
+        }
+        _usbScanPausedForAoa = false;
     }
 
     /// <summary>收包线程：recv UDP → 解析 → 直接调用 session 上报，无队列。</summary>
@@ -640,6 +797,7 @@ public class NetworkService : IDisposable
 
     public async Task<GamepadSession?> ConnectAsync(DiscoveredDevice device, int connectTimeoutMs = 5000)
     {
+        if (device.IsAoa) return await ConnectAoaAsync(device);
         if (device.IsUsb) return await ConnectUsbAsync(device, connectTimeoutMs);
 
         // The intake performs the reboot check, serialises connects, reuses a
@@ -709,6 +867,96 @@ public class NetworkService : IDisposable
         return session;
     }
 
+    /// <summary>
+    /// Connects to a phone over AOA. The transport sends the AOA handshake on
+    /// attach, waits for the phone to re-enumerate as an accessory, and opens
+    /// the bulk pair. No adb and no USB debugging are involved.
+    /// </summary>
+    private async Task<GamepadSession?> ConnectAoaAsync(DiscoveredDevice device)
+    {
+        if (string.IsNullOrEmpty(device.AoaPortKey)) return null;
+
+        var liveDevice = new DiscoveredDevice
+        {
+            DeviceName = device.DeviceName,
+            MacAddress = device.MacAddress,
+            IpAddress = IPAddress.Loopback,
+            IsAoa = true,
+            AoaPortKey = device.AoaPortKey,
+            AoaIsAccessory = device.AoaIsAccessory,
+            AoaProduct = device.AoaProduct,
+            AoaHasAdbInterface = device.AoaHasAdbInterface,
+        };
+
+        var transport = new AoaSessionTransport(liveDevice, _aoa);
+        Log.Info($"connect (aoa) -> {device.AoaPortKey} '{device.DeviceName}'");
+
+        PrepareAoaUsbAccess(device);
+
+        var session = await _intake.ConnectAsync(liveDevice, transport).ConfigureAwait(false);
+        if (session == null)
+        {
+            Log.Warn($"connect (aoa) failed -> {device.AoaPortKey}");
+            if (transport.DriverRequired is { } driver)
+            {
+                if (AoaDriverInstaller.IsSupported)
+                    OnAoaDriverRequired?.Invoke(driver);
+                else
+                    Log.Warn("AOA: the phone's USB driver must be rebound to WinUSB/libusb manually on this platform");
+            }
+            ReleaseAoaUsbAccessIfIdle();
+        }
+        return session;
+    }
+
+    /// <summary>
+    /// A phone with USB debugging on exposes an ADB interface bound to WinUSB,
+    /// and the adb server holds that interface. libusb_open then fails with
+    /// LIBUSB_ERROR_ACCESS. Pause our ADB scan, stop the server, and let AOA
+    /// claim the now-free WinUSB interface.
+    /// </summary>
+    private void PrepareAoaUsbAccess(DiscoveredDevice device)
+    {
+        if (!device.AoaHasAdbInterface) return;
+        _usbScanPausedForAoa = true;
+        _adb.StopServer();
+    }
+
+    private void ReleaseAoaUsbAccessIfIdle()
+    {
+        if (!_intake.ActiveSessions.Any(session => session.Device.IsAoa))
+            _usbScanPausedForAoa = false;
+    }
+
+    /// <summary>Re-attaches a dropped AOA link on the same session without
+    /// recreating the virtual controller.</summary>
+    private void TryReattachAoaSession(string key, DiscoveredDevice device)
+    {
+        _ = Task.Run(async () =>
+        {
+            using var reservation = _intake.TryReserve(key);
+            if (reservation == null) return;
+
+            if (!_intake.TryGet(key, out var session) || !session.IsConnected) return;
+            if (_intake.GetTransport(session) is not AoaSessionTransport { IsLinkUp: false } transport) return;
+
+            PrepareAoaUsbAccess(device);
+            try
+            {
+                if (!await transport.AttachAsync(session).ConfigureAwait(false))
+                {
+                    ReleaseAoaUsbAccessIfIdle();
+                    return;
+                }
+                if (!_intake.IsCurrent(session)) transport.Detach();
+            }
+            catch
+            {
+                ReleaseAoaUsbAccessIfIdle();
+            }
+        });
+    }
+
     /// <summary>Re-attaches the USB transport for a session whose link dropped,
     /// without destroying its emulated controller. Runs off the scan loop; the
     /// intake reservation makes it mutually exclusive with a manual connect and
@@ -775,6 +1023,7 @@ public class NetworkService : IDisposable
         DisconnectAll();
         _virtualHid.Dispose();
         _adb.Dispose();
+        _aoa.Dispose();
         _gkContext.Dispose();
     }
 }

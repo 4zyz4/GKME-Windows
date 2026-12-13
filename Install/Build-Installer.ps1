@@ -29,6 +29,23 @@ dotnet publish "$RepoRoot\GKME.csproj" `
 
 if (-not $?) { throw "dotnet publish failed" }
 
+# ---------- step 1.1: AOA native dependencies ----------
+# AOA is part of USB mode, so the installer must carry the libusb runtime
+# (and libwdi on x64 for the first-time WinUSB binding). Fail the build if the
+# publish step silently dropped either DLL, instead of shipping an installer
+# whose AOA card can never open a device.
+$LibUsb = Join-Path $PublishDir 'libusb-1.0.dll'
+if (-not (Test-Path -LiteralPath $LibUsb)) {
+    throw "libusb-1.0.dll is missing from the publish output. AOA (USB without adb) would be unavailable."
+}
+if ($Architecture -eq 'x64') {
+    $LibWdi = Join-Path $PublishDir 'libwdi.dll'
+    if (-not (Test-Path -LiteralPath $LibWdi)) {
+        throw "libwdi.dll is missing from the publish output. AOA WinUSB installation would be unavailable."
+    }
+}
+Write-Host "AOA native dependencies: libusb-1.0.dll$(if ($Architecture -eq 'x64') { ', libwdi.dll' } else { '' })"
+
 # ---------- step 1.2: strip stray VCS metadata from publish\web ----------
 # Older GKME.csproj versions copied the whole GKME-Web repository (including
 # .git) into web\, and `PreserveNewest` never deletes leftovers. Remove them

@@ -191,6 +191,46 @@ public sealed class AdbManager : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Stops the shared adb server so it releases WinUSB interfaces that AOA
+    /// needs to open. A phone with USB debugging on exposes an ADB interface
+    /// bound to WinUSB; while the adb server holds that interface, libusb_open
+    /// returns LIBUSB_ERROR_ACCESS. The caller pauses its own ADB scan so the
+    /// server is not immediately restarted by the next probe.
+    /// </summary>
+    public void StopServer()
+    {
+        if (!Available) return;
+        try
+        {
+            Run("kill-server");
+            // kill-server returns before the adb process has necessarily
+            // released its WinUSB handles. Give the USB stack a moment so the
+            // very next libusb_open does not race the teardown and fail with
+            // LIBUSB_ERROR_ACCESS.
+            for (int i = 0; i < 20; i++)
+            {
+                try
+                {
+                    if (Process.GetProcessesByName("adb").Length == 0) break;
+                }
+                catch { break; }
+                Thread.Sleep(100);
+            }
+            Thread.Sleep(300);
+            Log.Info("adb server stopped so AOA can open the phone's USB interface");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"adb kill-server failed: {ex.Message}");
+        }
+        finally
+        {
+            _serverEnsured = false;
+            UsingRunningServer = false;
+        }
+    }
+
     private static bool IsServerRunning()
     {
         try
