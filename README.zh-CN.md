@@ -30,6 +30,7 @@
 
 ## 目录
 
+- [界面截图](#界面截图)
 - [支持的平台](#支持的平台)
 - [功能特性](#功能特性)
 - [工作原理](#工作原理)
@@ -41,6 +42,26 @@
 - [日志与排错](#日志与排错)
 - [开源协议](#开源协议)
 - [鸣谢](#鸣谢)
+
+---
+
+## 界面截图
+
+<p align="center">
+  <a href="docs/screenshots/zh/main.png"><img src="docs/screenshots/zh/main.png" alt="GKME 主界面" width="100%"/></a>
+</p>
+
+<p align="center"><strong>主界面</strong> — 手动输入 IP、带地址与二维码的网页手柄卡片，以及已经连接为虚拟手柄的浏览器会话</p>
+
+| 手柄型号 | 界面语言 |
+|:---:|:---:|
+| <a href="docs/screenshots/zh/models.png"><img src="docs/screenshots/zh/models.png" alt="手柄型号菜单"/></a> | <a href="docs/screenshots/zh/language.png"><img src="docs/screenshots/zh/language.png" alt="语言菜单"/></a> |
+| **手柄型号** — DualShock 4、DualSense、Xbox 360 / One / Series X\|S、Switch Pro 或双 Joy-Con，选择结果按设备记住 | **界面语言** — 跟随系统，或选择 English、简体中文、繁體中文（香港 / 台灣）、Русский、Français |
+
+| 关于 | 诊断日志 |
+|:---:|:---:|
+| <a href="docs/screenshots/zh/about.png"><img src="docs/screenshots/zh/about.png" alt="关于对话框"/></a> | <a href="docs/screenshots/zh/log.png"><img src="docs/screenshots/zh/log.png" alt="诊断日志窗口"/></a> |
+| **关于** — 连接方式、开源项目、GPLv3、检查更新与赞助入口 | **诊断日志** — 启动、传输、连接与手柄状态只保存在本次运行的内存中 |
 
 ---
 

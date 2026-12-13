@@ -30,6 +30,7 @@ Turn an Android phone into a virtual gamepad on your PC — or a virtual keyboar
 
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Supported platforms](#supported-platforms)
 - [Features](#features)
 - [How it works](#how-it-works)
@@ -41,6 +42,26 @@ Turn an Android phone into a virtual gamepad on your PC — or a virtual keyboar
 - [Logging and troubleshooting](#logging-and-troubleshooting)
 - [License](#license)
 - [Credits](#credits)
+
+---
+
+## Screenshots
+
+<p align="center">
+  <a href="docs/screenshots/en/main.png"><img src="docs/screenshots/en/main.png" alt="GKME main window" width="100%"/></a>
+</p>
+
+<p align="center"><strong>Main window</strong> — manual IP connection, the web controller card with its address and QR code, and a browser session already connected as a virtual controller</p>
+
+| Controller model | Language |
+|:---:|:---:|
+| <a href="docs/screenshots/en/models.png"><img src="docs/screenshots/en/models.png" alt="Controller model menu"/></a> | <a href="docs/screenshots/en/language.png"><img src="docs/screenshots/en/language.png" alt="Language menu"/></a> |
+| **Controller model** — DualShock 4, DualSense, Xbox 360 / One / Series X\|S, Switch Pro or dual Joy-Con, remembered per device | **Language** — follow the system or pick English, Simplified / Traditional Chinese, Russian or French |
+
+| About | Diagnostic log |
+|:---:|:---:|
+| <a href="docs/screenshots/en/about.png"><img src="docs/screenshots/en/about.png" alt="About dialog"/></a> | <a href="docs/screenshots/en/log.png"><img src="docs/screenshots/en/log.png" alt="Diagnostic log window"/></a> |
+| **About** — connection methods, open-source projects, GPLv3, update check and sponsor links | **Diagnostic log** — startup, transport, connection and controller status kept in memory for the current run |
 
 ---
 
