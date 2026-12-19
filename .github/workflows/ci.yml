@@ -2,8 +2,8 @@
 # `dotnet publish` 的 NativeAOT 构建，确认源码可以正常编译。
 #
 # 这里只做「编译验证」，不产出安装包：
-#   * Windows 安装包（Inno Setup）见 Install\Build-Installer.ps1
-#   * Linux AppImage 见 Install\Build-Linux-AppImage.sh
+#   * Windows 安装包（Inno Setup）与 Linux AppImage 统一由 Install\Build-Installer.ps1 构建
+#   * Linux 上的 AppImage 打包细节见 Install\Build-Linux-AppImage.sh
 #
 # 工程文件把同级目录的 GKMD 源码直接编译进产物，并在存在 GKME-Web 时
 # 打包网页手柄前端，所以检出本仓库后还要把这两个仓库克隆到同一父目录。

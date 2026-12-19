@@ -266,15 +266,16 @@ dotnet publish -c Release -r linux-arm64
 ### 构建脚本（推荐）
 
 ```powershell
-Install\Build-Installer.ps1                        # Windows x64 安装包（需 Inno Setup 7）
-Install\Build-Installer.ps1 -Architecture arm64    # Windows ARM64 安装包
-Install\Build-Linux.ps1                            # 在 WSL 中构建 AppImage
-Install\Build-Linux.ps1 -Target Publish            # 只要发布目录，不打包 AppImage
-Install\Build-All.ps1                              # 依次构建四个平台并汇总产物
-Install\Build-All.ps1 -Platforms win-x64,linux-x64
+Install\Build-Installer.ps1                              # 默认构建全部四个平台
+Install\Build-Installer.ps1 -Platform win-x64            # 只构建 Windows x64 安装包（需 Inno Setup 7）
+Install\Build-Installer.ps1 -Platform win-arm64          # Windows ARM64 安装包
+Install\Build-Installer.ps1 -Platform linux-x64          # 在 WSL 中构建 Linux AppImage
+Install\Build-Installer.ps1 -Platform linux-x64 -Target Publish  # 只要发布目录，不打包 AppImage
+Install\Build-Installer.ps1 -Platform win-x64,linux-x64  # 构建指定平台
+Install\Build-Installer.ps1 -OutputDir D:\GKME-release -InstallDeps -Clean
 ```
 
-`Build-Linux.ps1` 会把本仓库及其同级的 `GKMD`（存在 `GKME-Web` 时一并）同步到 WSL 的 `~/gkme-build` 后再构建——从 `/mnt/c` 构建既慢又会丢失可执行位；可用 `-Distro`、`-InstallDeps`、`-Clean` 调整。`Build-All.ps1` 把各平台产物收集到 `Install\Output\<rid>\`，某个平台失败不会中断其余平台，但脚本最终会以非零码退出并在摘要中列出失败原因。Linux 上也可直接调用 shell 脚本：
+`-Platform` 默认为 `all`，可选 `win-x64`、`win-arm64`、`linux-x64`、`linux-arm64`，支持逗号分隔。Linux 平台会把本仓库及其同级的 `GKMD`（存在 `GKME-Web` 时一并）同步到 WSL 的 `~/gkme-build` 后再构建——从 `/mnt/c` 构建既慢又会丢失可执行位；可用 `-Distro`、`-BuildRoot`、`-InstallDeps`、`-Clean` 调整。各平台产物收集到 `Install\Output\<rid>\`，某个平台失败不会中断其余平台，但脚本最终会以非零码退出并在摘要中列出失败原因。Linux 上也可直接调用 shell 脚本：
 
 ```bash
 ./Install/Build-Linux-AppImage.sh linux-x64      # → bin/Release/GKME-v<版本>-linux-x64.AppImage

@@ -3,7 +3,7 @@
 #
 #   bash Build-Linux-InWsl.sh --src=/mnt/c/.../DEV --target=AppImage
 #
-# Normally invoked by Build-Linux.ps1, which passes Windows paths; every option
+# Normally invoked by Build-Installer.ps1, which passes Windows paths; every option
 # is --name=value so no positional quoting games are needed.
 #
 # Steps: sync the checkout (GKME-Windows + sibling GKMD + optional GKME-Web)
@@ -59,7 +59,7 @@ for arg in "$@"; do
 done
 
 [[ -n "$SRC_WIN" ]] || { usage; die "--src is required"; }
-[[ "$(uname -s)" == "Linux" ]] || die "this script must run on Linux (use Build-Linux.ps1 from Windows)"
+[[ "$(uname -s)" == "Linux" ]] || die "this script must run on Linux (use Build-Installer.ps1 from Windows)"
 
 # Accept both Windows (C:\...) and Linux paths.
 SRC_PARENT="$(wslpath -u "$SRC_WIN" 2>/dev/null || printf '%s' "$SRC_WIN")"

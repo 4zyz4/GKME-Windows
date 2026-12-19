@@ -266,15 +266,16 @@ Without `-r` the current machine's RID is used and the output lands in `bin\Rele
 ### Build scripts (recommended)
 
 ```powershell
-Install\Build-Installer.ps1                        # Windows x64 installer (needs Inno Setup 7)
-Install\Build-Installer.ps1 -Architecture arm64    # Windows ARM64 installer
-Install\Build-Linux.ps1                            # build the AppImage in WSL
-Install\Build-Linux.ps1 -Target Publish            # publish directory only, no AppImage
-Install\Build-All.ps1                              # build all four platforms and summarize
-Install\Build-All.ps1 -Platforms win-x64,linux-x64
+Install\Build-Installer.ps1                              # build all four platforms (default)
+Install\Build-Installer.ps1 -Platform win-x64            # Windows x64 installer only (needs Inno Setup 7)
+Install\Build-Installer.ps1 -Platform win-arm64          # Windows ARM64 installer
+Install\Build-Installer.ps1 -Platform linux-x64          # build the Linux AppImage in WSL
+Install\Build-Installer.ps1 -Platform linux-x64 -Target Publish  # publish directory only, no AppImage
+Install\Build-Installer.ps1 -Platform win-x64,linux-x64  # build selected platforms
+Install\Build-Installer.ps1 -OutputDir D:\GKME-release -InstallDeps -Clean
 ```
 
-`Build-Linux.ps1` syncs this repository and its sibling `GKMD` (plus `GKME-Web` when present) into `~/gkme-build` inside WSL before building — building from `/mnt/c` is slow and loses the executable bit. `-Distro`, `-InstallDeps` and `-Clean` adjust that behavior. `Build-All.ps1` collects artifacts into `Install\Output\<rid>\`; one failing platform does not stop the others, but the script exits non-zero and lists the failures in its summary. On Linux the shell script can also be called directly:
+`-Platform` defaults to `all` and accepts `win-x64`, `win-arm64`, `linux-x64` and `linux-arm64`, comma-separated. The Linux platforms sync this repository and its sibling `GKMD` (plus `GKME-Web` when present) into `~/gkme-build` inside WSL before building — building from `/mnt/c` is slow and loses the executable bit. `-Distro`, `-BuildRoot`, `-InstallDeps` and `-Clean` adjust that behavior. Artifacts are collected into `Install\Output\<rid>\`; one failing platform does not stop the others, but the script exits non-zero and lists the failures in its summary. On Linux the shell script can also be called directly:
 
 ```bash
 ./Install/Build-Linux-AppImage.sh linux-x64      # → bin/Release/GKME-v<version>-linux-x64.AppImage
