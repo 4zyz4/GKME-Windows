@@ -140,6 +140,12 @@
                 <StackPanel x:Name="OpenSourceLibrariesPanel" />
             </Border>
 
+            <TextBlock FontSize="13" FontWeight="SemiBold" Margin="0,16,0,8"
+                       Text="{DynamicResource About_OpenSourceBundled}" />
+            <Border Background="#2D2D2D" CornerRadius="4" Padding="0,2">
+                <StackPanel x:Name="BundledResourcesPanel" />
+            </Border>
+
             <!-- ── 作者与反馈 ── -->
             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,24,0,10">
                 <Border Width="3" Height="16" Background="#0E639C" VerticalAlignment="Center" />
