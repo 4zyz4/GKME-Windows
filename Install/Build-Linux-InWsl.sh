@@ -103,7 +103,7 @@ install_prereqs() {
     log "Installing build prerequisites (apt-get may ask for your password)"
     sudo apt-get update
     sudo apt-get install -y --no-install-recommends \
-        clang zlib1g-dev squashfs-tools curl ca-certificates libusb-1.0-0
+        clang zlib1g-dev squashfs-tools curl ca-certificates
     if ! has_dotnet_sdk; then
         log "Installing the .NET 10 SDK into $HOME/.dotnet"
         curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh

@@ -191,8 +191,8 @@
 
   <!-- libusb backs the AOA transport (USB without adb). Pick the DLL that
        matches the target architecture and place it next to the executable,
-       where the default DllImport("libusb-1.0") probe finds it. Linux uses
-       the distro's libusb-1.0.so (not bundled). -->
+       where the default DllImport("libusb-1.0") probe finds it. Linux AppImages
+       bundle the matching libusb-1.0.so.0 from ThirdParty/libusb. -->
   <ItemGroup Condition="'$(GkmeRuntimeIdentifier)' == 'win-x64'">
     <Content Include="ThirdParty\libusb\x64\libusb-1.0.dll">
       <Link>libusb-1.0.dll</Link>

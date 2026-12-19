@@ -33,7 +33,7 @@ param(
     [switch]$KeepOutput,
 
     # 转发给 Linux 构建：用 apt-get 安装缺失的前置依赖（.NET 10 SDK、clang、
-    # zlib1g-dev、squashfs-tools、libusb-1.0-0）。
+    # zlib1g-dev、squashfs-tools）。
     [switch]$InstallDeps,
 
     # 转发给 Linux 构建：删除 WSL 中的构建目录，执行完整 NativeAOT 重建。

@@ -16,9 +16,9 @@
 # Output: bin/Release/GKME-v<version>-<rid>.AppImage
 #
 # The AppImage bundles libusb-1.0.so.0 for the AOA (USB without adb) transport
-# when a build matching the target architecture is available on the build host
-# (apt package libusb-1.0-0). Override the source with GKME_LIBUSB_SO=/path;
-# when none is found the AppImage falls back to the distribution's libusb.
+# from ThirdParty/libusb (x64 / arm64 builds), so the build does not depend on
+# a matching libusb on the build host. Override the bundled library with
+# GKME_LIBUSB_SO=/path.
 set -euo pipefail
 
 if [[ $# -ge 1 ]]; then
@@ -32,8 +32,8 @@ fi
 CONFIG="${2:-Release}"
 
 case "$RID" in
-    linux-x64)   APPIMAGE_ARCH="x86_64" ;;
-    linux-arm64) APPIMAGE_ARCH="aarch64" ;;
+    linux-x64)   APPIMAGE_ARCH="x86_64";  LIBUSB_ARCH="x64" ;;
+    linux-arm64) APPIMAGE_ARCH="aarch64"; LIBUSB_ARCH="arm64" ;;
     *) echo "usage: $0 [linux-x64|linux-arm64] [Release|Debug]" >&2; exit 2 ;;
 esac
 
@@ -84,6 +84,12 @@ find_libusb() {
         fi
         echo "GKME_LIBUSB_SO does not point to a $APPIMAGE_ARCH ELF: $GKME_LIBUSB_SO" >&2
         return 2
+    fi
+
+    local bundled="$REPO_ROOT/ThirdParty/libusb/$LIBUSB_ARCH/libusb-1.0.so.0"
+    if is_matching_elf "$bundled"; then
+        printf '%s\n' "$bundled"
+        return 0
     fi
 
     local triple
@@ -147,7 +153,7 @@ if LIBUSB_SO="$(find_libusb)"; then
 else
     LIBUSB_STATUS=$?
     if [[ $LIBUSB_STATUS -eq 2 ]]; then exit 2; fi
-    echo "WARNING: no $APPIMAGE_ARCH libusb-1.0.so.0 found; the AppImage will use the system libusb (install libusb-1.0-0, or set GKME_LIBUSB_SO=...)." >&2
+    echo "WARNING: no $APPIMAGE_ARCH libusb-1.0.so.0 found (missing ThirdParty/libusb/$LIBUSB_ARCH/libusb-1.0.so.0?); the AppImage will use the system libusb (set GKME_LIBUSB_SO=...)." >&2
 fi
 
 # platform-tools holds one subfolder per OS; the AppImage ships only the Linux

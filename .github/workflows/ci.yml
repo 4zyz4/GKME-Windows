@@ -71,7 +71,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang zlib1g-dev build-essential libusb-1.0-0
+            clang zlib1g-dev build-essential
 
       # GKME.csproj 通过 ..\GKMD 和 ..\GKME-Web 引用同级仓库：
       # 工作区是 <root>/GKME-Windows/GKME-Windows，父目录可写，克隆到上一级即可。

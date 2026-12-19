@@ -1,12 +1,16 @@
-libusb 1.0.29
-=============
+libusb 1.0.29 (Windows) / 1.0.27 (Linux)
+=======================================
 
-GKME bundles the unmodified libusb-1.0.dll (x64 and ARM64 builds of
-libusb 1.0.29) to talk to Android phones over Android Open Accessory (AOA).
+GKME bundles unmodified libusb builds to talk to Android phones over
+Android Open Accessory (AOA):
+
+  * Windows: libusb-1.0.dll (x64 and ARM64, libusb 1.0.29)
+  * Linux: libusb-1.0.so.0 (x64 and ARM64, Ubuntu 24.04 libusb-1.0-0 2:1.0.27-1)
 
 Project:  https://github.com/libusb/libusb
 License:  GNU Lesser General Public License v2.1 or later (LGPL-2.1-or-later)
-Source:   https://github.com/libusb/libusb/tree/v1.0.29
+Sources:  https://github.com/libusb/libusb/tree/v1.0.29
+          https://launchpad.net/ubuntu/+source/libusb-1.0/1.0.27-1
 
 This library is free software; you can redistribute it and/or modify it under
 the terms of the GNU Lesser General Public License as published by the Free
