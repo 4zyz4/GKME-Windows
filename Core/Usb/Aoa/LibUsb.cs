@@ -9,10 +9,14 @@ namespace GKME.Core.Usb.Aoa;
 /// app needs are declared: device enumeration, control transfers (the AOA
 /// handshake) and bulk transfers (the accessory stream).
 ///
-/// The native library is the LGPL-2.1 `libusb-1.0.dll` shipped next to the
-/// executable from <c>ThirdParty\libusb</c>. When it is missing (or the phone's
-/// driver is not WinUSB) <see cref="AoaManager.Available"/> stays false and the
-/// ADB pathway keeps working exactly as before.
+/// On Windows the native library is the LGPL-2.1 `libusb-1.0.dll` shipped next
+/// to the executable from <c>ThirdParty\libusb</c>. On Linux the AppImage ships
+/// `libusb-1.0.so.0` next to the executable when the build host provides it,
+/// otherwise the distribution's libusb is used (whose soname has the .so.0
+/// suffix that the default DllImport probe does not try).
+/// When the library is missing (or the phone's driver cannot be opened)
+/// <see cref="AoaManager.Available"/> stays false and the ADB pathway keeps
+/// working exactly as before.
 /// </summary>
 internal static class LibUsb
 {
@@ -20,9 +24,6 @@ internal static class LibUsb
 
     static LibUsb()
     {
-        // The bundled DLL sits next to the executable on Windows. Linux uses
-        // the distribution's libusb, whose soname has the .so.0 suffix that
-        // the default DllImport probe does not try.
         try
         {
             NativeLibrary.SetDllImportResolver(typeof(LibUsb).Assembly, Resolve);
@@ -40,11 +41,13 @@ internal static class LibUsb
         var candidates = OperatingSystem.IsWindows()
             ? new[] { "libusb-1.0.dll" }
             : new[] { "libusb-1.0.so.0", "libusb-1.0.so" };
+        // Prefer the copy shipped next to the executable (Windows installer
+        // DLL, or the Linux AppImage payload) before probing system paths.
         foreach (var candidate in candidates)
         {
-            if (NativeLibrary.TryLoad(candidate, out var handle)) return handle;
             var local = Path.Combine(AppContext.BaseDirectory, candidate);
-            if (NativeLibrary.TryLoad(local, out handle)) return handle;
+            if (NativeLibrary.TryLoad(local, out var handle)) return handle;
+            if (NativeLibrary.TryLoad(candidate, out handle)) return handle;
         }
         return IntPtr.Zero;
     }
@@ -182,6 +185,15 @@ internal static class LibUsb
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     public static extern int libusb_release_interface(IntPtr handle, int interfaceNumber);
+
+    // Linux only: have libusb detach the kernel driver when an interface is
+    // claimed and reattach it when the interface is released. Windows returns
+    // LIBUSB_ERROR_NOT_SUPPORTED, so callers guard this with an OS check.
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int libusb_set_auto_detach_kernel_driver(IntPtr handle, int enable);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int libusb_detach_kernel_driver(IntPtr handle, int interfaceNumber);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     public static extern int libusb_set_configuration(IntPtr handle, int configuration);

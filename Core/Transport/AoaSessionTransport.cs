@@ -21,8 +21,9 @@ public sealed class AoaSessionTransport : ISessionTransport
     private AoaConnection? _conn;
     private int _detached;
 
-    /// <summary>Set when the last attach failed because the phone's USB node is
-    /// owned by a non-WinUSB driver. The UI offers to install WinUSB.</summary>
+    /// <summary>Set when the last attach failed because libusb could not open
+    /// the phone's USB node (Windows: no WinUSB driver, offered by the UI;
+    /// Linux: permissions or another process holding the device).</summary>
     public AoaDriverRequiredException? DriverRequired { get; private set; }
 
     public AoaSessionTransport(DiscoveredDevice device, AoaManager manager)
@@ -137,7 +138,7 @@ public sealed class AoaSessionTransport : ISessionTransport
         catch (AoaDriverRequiredException ex)
         {
             DriverRequired = ex;
-            Log.Warn($"AOA: WinUSB driver required for {ex.Product ?? portKey} " +
+            Log.Warn($"AOA: cannot open USB device for {ex.Product ?? portKey} " +
                      $"(VID {ex.VendorId:X4} PID {ex.ProductId:X4} MI {ex.InterfaceNumber?.ToString() ?? "-"}): {ex.Message}");
             created?.Dispose();
             return false;

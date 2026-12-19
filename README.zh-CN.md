@@ -84,7 +84,7 @@
 |------|------|
 | **WiFi 局域网** | 自动发现或手动输入 IP，UDP + Protobuf 通信，断线自动重连 |
 | **USB（ADB）** | 通过 `adb forward` 直连，无需局域网、延迟更低；优先使用已在运行的 adb，其次 `PATH` / Android SDK，最后回退到随程序附带的 `platform-tools` |
-| **USB（AOA）** | 免 adb、免 USB 调试的直连方式。电脑把手机切换为 Android Open Accessory 模式，通过配件的批量端点传输；未暴露 ADB 接口的手机会出现 AOA 卡片而不是 ADB 卡片。首次 AOA 连接会提示为该手机安装 WinUSB 驱动（与 Zadig 相同的机制） |
+| **USB（AOA）** | 免 adb、免 USB 调试的直连方式。电脑把手机切换为 Android Open Accessory 模式，通过配件的批量端点传输；未暴露 ADB 接口的手机会出现 AOA 卡片而不是 ADB 卡片。Windows 首次 AOA 连接会提示为该手机安装 WinUSB 驱动（与 Zadig 相同的机制）；Linux 无需安装任何驱动，AppImage 会随包附带 libusb（找不到时使用系统 libusb） |
 | **网页手柄** | 内置 HTTP + WebSocket 服务（默认端口 `37285`），托管 [GKME-Web](https://github.com/4zyz4/GKME-Web)，手机浏览器打开地址或扫码即可当手柄用，无需安装客户端；可一键开启内置自签名 HTTPS，这是浏览器开放陀螺仪 / 加速度计（体感）的前提 |
 | **手动连接** | 直接输入手机 IP 连接；广播与握手携带设备标识（MAC / adb serial），便于区分多台设备 |
 | **多端点合并** | 同一台手机经多个网卡被扫到时合并为一张设备卡片，展开卡片即可逐个 IP 连接 |
@@ -175,10 +175,10 @@ AppImage 会在普通用户启动时通过 `pkexec` 重新执行自己以获得 
 USB 模式还同时提供 Android Open Accessory 方式，不需要 USB 调试，也不需要 adb：
 
 1. 在手机端打开 GKME，连接方式选择 **USB**（USB 模式下默认选中 **AOA** chip），点击 **启动服务**；
-2. 手机的 USB 模式保持 **文件传输（MTP）**，让 Windows 能识别到设备，然后插线。**关闭 USB 调试**是最简单的用法，但也可以保持开启：手机会以「配件 + ADB」（`2D01`）重新枚举，可能需要多安装一次 WinUSB 驱动；
+2. 手机的 USB 模式保持 **文件传输（MTP）**，让电脑能识别到设备，然后插线。**关闭 USB 调试**是最简单的用法，但也可以保持开启：手机会以「配件 + ADB」（`2D01`）重新枚举，Windows 下可能需要多安装一次 WinUSB 驱动；
 3. 电脑端会出现一张 **AOA** 卡片，点击连接即可。如果 USB 调试开着，同一根线可能同时列出 **AOA** 与 **USB（ADB）** 两张卡片；同一时刻只能有一路传输生效，请选择与手机端 chip 对应的那张。
 
-电脑端会发送标准的 AOA `GET_PROTOCOL → SEND_STRING → START` 握手，手机重新枚举为配件；GKME 用 USB 端口路径作为设备标识，因此卡片和会话在切换前后保持不变。如果手机当前由 Windows 的 WPD/MTP/ADB 驱动占用，GKME 会提示通过 libwdi 为该手机安装 WinUSB 驱动。USB 调试开启时，adb 服务通常占着手机的 WinUSB 接口；GKME 会在 AOA 握手前暂停自己的 ADB 发现并停止 adb，释放接口，AOA 会话结束后再恢复 ADB 发现。GKME 不会修改手机的 USB 调试开关。AOA 与 ADB 是同一根数据线上的两种链路：启动一种会断开另一种，使用 AOA 后拔插一次数据线即可回到 MTP/文件传输。驱动安装仅在 Windows x64 提供；其他平台只要 libusb 能打开手机，AOA 仍可使用。
+电脑端会发送标准的 AOA `GET_PROTOCOL → SEND_STRING → START` 握手，手机重新枚举为配件；GKME 用 USB 端口路径作为设备标识，因此卡片和会话在切换前后保持不变。Windows 下如果手机当前由 WPD/MTP/ADB 驱动占用，GKME 会提示通过 libwdi 为该手机安装 WinUSB 驱动。Linux 下不需要安装驱动：GKME 以 root 身份运行（AppImage 会自动通过 `pkexec` 提权），libusb 直接通过 `/dev/bus/usb` 访问手机；占用接口的内核驱动（串口、网络共享等）会在 claim 前自动分离，并在释放后恢复；AOA 控制握手走 EP0，即使桌面 MTP 服务仍占着接口也能完成。构建主机提供匹配的 libusb 时 AppImage 会随包附带 `libusb-1.0.so.0`；否则以及直接运行发布目录时，需安装发行版的 libusb 运行时（Debian/Ubuntu `libusb-1.0-0`，Fedora `libusb1`，Arch `libusb`）。USB 调试开启时，adb 服务通常占着手机的 USB 接口；GKME 会在 AOA 握手前暂停自己的 ADB 发现并停止 adb，释放接口，AOA 会话结束后再恢复 ADB 发现。GKME 不会修改手机的 USB 调试开关。AOA 与 ADB 是同一根数据线上的两种链路：启动一种会断开另一种，使用 AOA 后拔插一次数据线即可回到 MTP/文件传输。驱动的自动安装仅在 Windows x64 提供。
 
 如果电脑端出现 `bulk OUT failed: LIBUSB_ERROR_TIMEOUT` 并提示没有收到数据，说明手机端应用没有打开配件：请安装最新的 Android APK，先打开 GKME 并启动 USB 模式，再在电脑端点击 AOA 卡片；MIUI / HyperOS 还需允许 GKME 自启动和后台运行。电脑端会先等待手机主动发来的 `Hello`，再发送 `ServerHello`，因此缺少手机端应用时会立即暴露，而不是让 USB 端点一直阻塞。
 
@@ -221,7 +221,7 @@ USB 模式还同时提供 Android Open Accessory 方式，不需要 USB 调试�
 | Linux x64 | `GKME-v<版本>-linux-x64.AppImage` |
 | Linux ARM64 | `GKME-v<版本>-linux-arm64.AppImage` |
 
-Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，安装时预装内嵌的 usbip-win2 驱动，卸载时删除由 GKME 安装的驱动（其他程序安装的驱动不会被误删），并把随包分发的第三方协议文本放在安装目录的 `licenses\` 下。安装包还会把 AOA 运行时放到程序目录：`libusb-1.0.dll` 用于配件批量流，`libwdi.dll`（x64）用于首次绑定 WinUSB；构建脚本会检查这两个依赖，缺失时直接失败，避免安装包里悄悄缺少 AOA 支持。安装向导支持简体中文与 English 两种语言，按系统界面语言自动选择，其他语言回退到 English。AppImage 无需安装，赋予可执行权限后直接运行。
+Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，安装时预装内嵌的 usbip-win2 驱动，卸载时删除由 GKME 安装的驱动（其他程序安装的驱动不会被误删），并把随包分发的第三方协议文本放在安装目录的 `licenses\` 下。安装包还会把 AOA 运行时放到程序目录：`libusb-1.0.dll` 用于配件批量流，`libwdi.dll`（x64）用于首次绑定 WinUSB；构建脚本会检查这两个依赖，缺失时直接失败，避免安装包里悄悄缺少 AOA 支持。安装向导支持简体中文与 English 两种语言，按系统界面语言自动选择，其他语言回退到 English。AppImage 无需安装，赋予可执行权限后直接运行；构建主机构建目标架构的 libusb 时，还会把 `libusb-1.0.so.0` 打包到可执行文件旁供 AOA 使用（可通过 `GKME_LIBUSB_SO` 指定），否则回退到系统 libusb。
 
 ---
 
@@ -242,7 +242,7 @@ DEV/
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - Windows：Visual Studio 2022 的 **使用 C++ 的桌面开发**（NativeAOT 需要 MSVC；构建 ARM64 还需 **MSVC ARM64/ARM64EC 生成工具**）
-- Linux：`clang`、`zlib1g-dev`（ARM64 交叉构建另需 `aarch64-linux-gnu-objcopy`）
+- Linux：`clang`、`zlib1g-dev`、`libusb-1.0-0`（AOA 运行时，会打包进 AppImage；ARM64 交叉构建另需 `aarch64-linux-gnu-objcopy`，主机没有 ARM64 libusb 时可用 `GKME_LIBUSB_SO` 指定）
 - 构建 Linux 产物必须在 Linux 上执行，NativeAOT 不支持跨平台编译
 
 ### 直接发布
@@ -282,7 +282,7 @@ Install\Build-Installer.ps1 -OutputDir D:\GKME-release -InstallDeps -Clean
 ./Install/Build-Linux-AppImage.sh linux-arm64
 ```
 
-AppImage 由官方 MIT 的 type-2 runtime（内置于 `ThirdParty/AppImage`）加 SquashFS 载荷组装而成，使用 `mksquashfs` 打包，不需要 `appimagetool`，构建过程可离线完成。
+AppImage 由官方 MIT 的 type-2 runtime（内置于 `ThirdParty/AppImage`）加 SquashFS 载荷组装而成，使用 `mksquashfs` 打包，不需要 `appimagetool`，构建过程可离线完成。`Build-Linux-AppImage.sh` 找到目标架构的 `libusb-1.0.so.0` 时（例如来自 `libusb-1.0-0`）会把它打进 `usr/bin`；可用 `GKME_LIBUSB_SO=/path/to/libusb-1.0.so.0` 指定具体库（在 x64 主机上构建 ARM64 AppImage 时也用它提供 ARM64 库）。找不到匹配库时构建会给出警告，运行时改用系统的 libusb。
 
 ### 随包 adb（`platform-tools`）
 
@@ -303,13 +303,14 @@ USB 模式会回退到应用旁边附带的 adb，因此不需要 Android SDK。
 | Windows | Windows 10 / 11，x64 或 ARM64；运行需管理员权限 |
 | Linux | 主线内核（4.x+）且提供 `vhci_hcd`；运行需 root 权限 |
 | 运行时 | 无需安装 .NET（NativeAOT 自包含单文件） |
-| 手机端 | Android 8.0（API 26）及以上；USB 模式需开启 USB 调试 |
+| 手机端 | Android 8.0（API 26）及以上；USB（ADB）模式需开启 USB 调试，AOA 模式需在手机端 GKME 启动 USB（AOA）服务 |
 | 网页手柄 | 支持 WebSocket 与 ES Modules 的现代移动浏览器，与电脑在同一局域网 |
 | 构建 | .NET 10 SDK + C/C++ 工具链；Windows 安装包需 Inno Setup 7 |
 
 ### Linux 运行时说明
 
 - 每次开机后需加载一次内核 USB/IP 主机控制器：`sudo modprobe vhci_hcd`。应用在缺少模块时也会尝试直接或经 `pkexec` 加载；
+- USB AOA 依赖应用已有的 root 权限（AppImage 会通过 `pkexec` 提权，直接运行发布目录时请用 `sudo`），libusb 才能打开 `/dev/bus/usb`；不需要 WinUSB，也不需要额外配置 udev 规则。AppImage 自带 `libusb-1.0.so.0`；直接运行发布目录需安装 `libusb-1.0-0`（Debian/Ubuntu）、`libusb1`（Fedora）或 `libusb`（Arch）；
 - 无 FUSE 或 AppImage runtime 无法挂载时，使用 `APPIMAGE_EXTRACT_AND_RUN=1`；不再默认提供 FUSE 2 的发行版需安装 `libfuse2`；
 - 关闭窗口在 Linux 上依赖能承载 StatusNotifierItem 的桌面（KDE Plasma、Xfce、LXQt、带 AppIndicator 扩展的 GNOME 等）。应用会先检查 `org.kde.StatusNotifierWatcher`，没有宿主时直接退出而不是隐藏窗口；
 - 英文字体从系统已安装的常见桌面 UI 字体（Noto Sans、Adwaita Sans、Cantarell、Ubuntu Sans 等）中按序选取，不依赖 fontconfig 的默认匹配。装了 `fonts-noto-cjk` 而没有拉丁 Noto Sans 时，fontconfig 会把默认字族落到 “Noto Sans CJK”，导致英文用中日韩字体的拉丁字形显示；
@@ -417,7 +418,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | 检查 Linux 会话总线上的托盘宿主 |
 | [**GKMD**](https://github.com/4zyz4/GKMD) | 虚拟 USB 手柄引擎（MIT） |
 | [SDL3 / HIDAPI](https://libsdl.org/) | 手机端实体手柄输入与 HID 访问 |
-| [libusb](https://github.com/libusb/libusb) | USB 枚举、AOA 控制传输与批量流 |
+| [libusb](https://github.com/libusb/libusb) | Windows 与 Linux 上的 USB 枚举、AOA 控制传输与批量流 |
 | [libwdi](https://github.com/pbatard/libwdi) | 生成并安装 AOA 所需的 WinUSB 驱动包 |
 
 ### 随包分发的第三方资源
@@ -428,5 +429,5 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | AppImage type-2 runtime | MIT | 置于 Linux AppImage 载荷之前，见 `ThirdParty/AppImage/LICENSE` |
 | Android platform-tools（adb） | Apache-2.0 | USB 模式的随包 adb，见 `platform-tools/NOTICE.txt` |
 | usbip-win2 驱动包 | BSD-2-Clause | Windows 虚拟主机控制器驱动（UDE inf/sys/cat 与 root-hub filter），安装后见 `licenses\USBIP-WIN2-LICENSE.txt` |
-| libusb 1.0.29（x64 / ARM64） | LGPL-2.1-or-later | AOA 传输的 USB 访问，见 `ThirdParty/libusb/NOTICE.txt` 与 `licenses\LIBUSB-NOTICE.txt` |
+| libusb 1.0（Windows x64 / ARM64 为 1.0.29；Linux AppImage 打包构建主机的 libusb） | LGPL-2.1-or-later | AOA 传输的 USB 访问，见 `ThirdParty/libusb/NOTICE.txt` 与 `licenses\LIBUSB-NOTICE.txt` |
 | libwdi（x64） | LGPL-3.0-or-later | 生成/安装 WinUSB 驱动包，见 `ThirdParty/libwdi/NOTICE.txt` 与 `licenses\LIBWDI-NOTICE.txt` |

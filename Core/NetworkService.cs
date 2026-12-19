@@ -46,9 +46,10 @@ public class NetworkService : IDisposable
     private readonly AoaManager _aoa = new();
     private readonly Dictionary<string, DiscoveredDevice> _aoaDiscovered = new();
     private Thread? _aoaScanThread;
-    // adb holds the phone's WinUSB interface while it runs. Pause our own ADB
-    // probe loop and kill the server before an AOA handshake, otherwise
-    // libusb_open returns LIBUSB_ERROR_ACCESS.
+    // adb holds the phone's USB interface while it runs (WinUSB on Windows,
+    // a claimed usbfs interface on Linux). Pause our own ADB probe loop and
+    // kill the server before an AOA handshake, otherwise libusb_open /
+    // libusb_claim_interface fails with ACCESS or BUSY.
     private volatile bool _usbScanPausedForAoa;
 
     public bool HidMaestroAvailable { get; private set; }
@@ -901,6 +902,10 @@ public class NetworkService : IDisposable
             {
                 if (AoaDriverInstaller.IsSupported)
                     OnAoaDriverRequired?.Invoke(driver);
+                else if (PlatformInfo.IsLinux)
+                    Log.Warn("AOA: cannot access the phone over USB. Run GKME as root " +
+                             "(the AppImage elevates through pkexec) and make sure adb or another " +
+                             "MTP/desktop service is not holding the phone, then retry.");
                 else
                     Log.Warn("AOA: the phone's USB driver must be rebound to WinUSB/libusb manually on this platform");
             }

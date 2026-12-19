@@ -84,7 +84,7 @@ The virtual device engine [GKMD](../GKMD) is compiled into the same NativeAOT im
 |---------|-------|
 | **WiFi LAN** | Automatic discovery or manual IP entry, UDP + Protobuf transport, automatic reconnection after a drop |
 | **USB (ADB)** | Direct connection through `adb forward` — no LAN needed and lower latency; an already running adb is preferred, then `PATH` / Android SDK, and finally the bundled `platform-tools` |
-| **USB (AOA)** | Direct USB without adb or USB debugging. The host switches the phone into Android Open Accessory mode and streams over the accessory's bulk endpoints; a phone without the ADB interface gets an AOA card instead of the ADB card. The first AOA connect prompts to bind the phone to WinUSB (the same mechanism Zadig uses) |
+| **USB (AOA)** | Direct USB without adb or USB debugging. The host switches the phone into Android Open Accessory mode and streams over the accessory's bulk endpoints; a phone without the ADB interface gets an AOA card instead of the ADB card. On Windows the first AOA connect prompts to bind the phone to WinUSB (the same mechanism Zadig uses); on Linux no driver installation is needed and libusb is bundled with the AppImage (or taken from the distribution) |
 | **Web gamepad** | Built-in HTTP + WebSocket server (default port `37285`) hosting [GKME-Web](https://github.com/4zyz4/GKME-Web). Open the address or scan the QR code in a phone browser and it works as a gamepad with no client to install; one click enables the built-in self-signed HTTPS, which browsers require before exposing gyroscope / accelerometer (motion) data |
 | **Manual connection** | Enter the phone IP directly; broadcasts and handshakes carry a device identifier (MAC / adb serial) so multiple devices stay distinguishable |
 | **Merged endpoints** | One phone seen through several network interfaces is merged into a single device card; expand the card to connect per IP |
@@ -175,10 +175,10 @@ The desktop app automatically uses the adb bundled in `platform-tools`, so no se
 USB mode also offers Android Open Accessory, which needs neither USB debugging nor adb:
 
 1. On the phone, open GKME, choose **USB** as the connection method (the **AOA** chip under USB mode is selected by default), and tap **Start service**;
-2. Keep the phone's USB mode on **File transfer (MTP)** so Windows can see it, then plug in the cable. Turning **USB debugging off** is the simplest setup, but it may stay on: the phone then re-enumerates as accessory + ADB (`2D01`) and may need one extra WinUSB binding;
+2. Keep the phone's USB mode on **File transfer (MTP)** so the computer can see it, then plug in the cable. Turning **USB debugging off** is the simplest setup, but it may stay on: the phone then re-enumerates as accessory + ADB (`2D01`) and on Windows may need one extra WinUSB binding;
 3. In the desktop app a card labelled **AOA** appears — connect it. If USB debugging is on, both an **AOA** and a **USB (ADB)** card can be listed for the same cable; only one transport can be live at a time, so pick the one matching the phone's chip.
 
-The host sends the standard AOA `GET_PROTOCOL → SEND_STRING → START` handshake, the phone re-enumerates as an accessory, and GKME keeps the same card (the USB port path is the identity). If Windows' WPD/MTP/ADB driver owns the phone, GKME offers to install a WinUSB driver for that phone through libwdi. When USB debugging is on, the adb server normally holds the phone's WinUSB interface, so GKME pauses its ADB discovery and stops adb for the AOA handshake; the interface is freed, and ADB discovery resumes when the AOA session ends. GKME never changes the phone's USB debugging setting. AOA and ADB are alternative links on one cable: starting one disconnects the other, so after using AOA unplug and replug the cable to go back to MTP/file transfer. Driver installation is available on Windows x64; on other platforms AOA still works when libusb can already open the phone.
+The host sends the standard AOA `GET_PROTOCOL → SEND_STRING → START` handshake, the phone re-enumerates as an accessory, and GKME keeps the same card (the USB port path is the identity). On Windows, if the WPD/MTP/ADB driver owns the phone, GKME offers to install a WinUSB driver for that phone through libwdi. On Linux no driver installation is needed: GKME runs as root (the AppImage elevates through `pkexec`) and libusb opens the phone through `/dev/bus/usb`; kernel drivers holding an interface (serial, network sharing, …) are detached automatically before claiming it and restored on release, and the AOA control handshake can proceed on EP0 even while a desktop MTP daemon still holds an interface. The AppImage bundles `libusb-1.0.so.0` when the build host provides it; otherwise — and when running a plain publish folder — install the distribution's libusb runtime (Debian/Ubuntu `libusb-1.0-0`, Fedora `libusb1`, Arch `libusb`). When USB debugging is on, the adb server normally holds the phone's USB interface, so GKME pauses its ADB discovery and stops adb for the AOA handshake; the interface is freed, and ADB discovery resumes when the AOA session ends. GKME never changes the phone's USB debugging setting. AOA and ADB are alternative links on one cable: starting one disconnects the other, so after using AOA unplug and replug the cable to go back to MTP/file transfer. Driver installation is available on Windows x64 only.
 
 If the desktop reports `bulk OUT failed: LIBUSB_ERROR_TIMEOUT` and then no data, the phone-side app never opened the accessory: install the latest Android APK, open GKME and start USB mode **before** clicking the AOA card, and allow GKME to auto-start in the background on MIUI/HyperOS. The desktop deliberately waits for the phone's proactive `Hello` before sending `ServerHello`, so a missing app shows up immediately instead of stalling the USB endpoint.
 
@@ -221,7 +221,7 @@ Get the latest build from [GitHub Releases](https://github.com/4zyz4/GKME-Window
 | Linux x64 | `GKME-v<version>-linux-x64.AppImage` |
 | Linux ARM64 | `GKME-v<version>-linux-arm64.AppImage` |
 
-The Windows installer creates a Start menu entry, a desktop shortcut and an uninstaller, pre-installs the embedded usbip-win2 driver, removes the driver installed by GKME on uninstall (drivers installed by other programs are left alone), and places the bundled third-party license texts under `licenses\` in the install directory. It also ships the AOA runtime next to the executable: `libusb-1.0.dll` for the accessory bulk stream and `libwdi.dll` (x64) for the first-time WinUSB binding; the build script fails if either dependency is missing, so AOA cannot silently disappear from an installer. The wizard is available in Simplified Chinese and English, selected from the system UI language, with other languages falling back to English. The AppImage needs no installation — make it executable and run it.
+The Windows installer creates a Start menu entry, a desktop shortcut and an uninstaller, pre-installs the embedded usbip-win2 driver, removes the driver installed by GKME on uninstall (drivers installed by other programs are left alone), and places the bundled third-party license texts under `licenses\` in the install directory. It also ships the AOA runtime next to the executable: `libusb-1.0.dll` for the accessory bulk stream and `libwdi.dll` (x64) for the first-time WinUSB binding; the build script fails if either dependency is missing, so AOA cannot silently disappear from an installer. The wizard is available in Simplified Chinese and English, selected from the system UI language, with other languages falling back to English. The AppImage needs no installation — make it executable and run it — and packs `libusb-1.0.so.0` next to the executable for AOA when the build host provides a matching library (see `GKME_LIBUSB_SO` below); otherwise AOA falls back to the system libusb.
 
 ---
 
@@ -242,7 +242,7 @@ DEV/
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - Windows: **Desktop development with C++** from Visual Studio 2022 (NativeAOT needs MSVC; building ARM64 additionally needs the **MSVC ARM64/ARM64EC build tools**)
-- Linux: `clang`, `zlib1g-dev` (ARM64 cross builds also need `aarch64-linux-gnu-objcopy`)
+- Linux: `clang`, `zlib1g-dev`, `libusb-1.0-0` (bundled into the AppImage for AOA; ARM64 cross builds also need `aarch64-linux-gnu-objcopy`, and an ARM64 libusb via `GKME_LIBUSB_SO` if the host does not have one)
 - Linux artifacts must be built on Linux; NativeAOT does not support cross-platform compilation
 
 ### Publishing directly
@@ -282,7 +282,7 @@ Install\Build-Installer.ps1 -OutputDir D:\GKME-release -InstallDeps -Clean
 ./Install/Build-Linux-AppImage.sh linux-arm64
 ```
 
-The AppImage is assembled from the official MIT type-2 runtime (vendored in `ThirdParty/AppImage`) and a SquashFS payload created with `mksquashfs`; `appimagetool` is not needed and the build works offline.
+The AppImage is assembled from the official MIT type-2 runtime (vendored in `ThirdParty/AppImage`) and a SquashFS payload created with `mksquashfs`; `appimagetool` is not needed and the build works offline. `Build-Linux-AppImage.sh` bundles a target-architecture `libusb-1.0.so.0` into `usr/bin` when it finds one (for example from `libusb-1.0-0`); set `GKME_LIBUSB_SO=/path/to/libusb-1.0.so.0` to pick a specific library, which is also how an x64 host can pack an ARM64 build. When no matching library is found the build warns and the AppImage relies on the system libusb at runtime.
 
 ### Bundled adb (`platform-tools`)
 
@@ -303,13 +303,14 @@ To update, extract `platform-tools-latest-windows.zip` / `platform-tools-latest-
 | Windows | Windows 10 / 11, x64 or ARM64; administrator rights to run |
 | Linux | Mainline kernel (4.x+) providing `vhci_hcd`; root rights to run |
 | Runtime | No .NET installation (self-contained NativeAOT single file) |
-| Phone app | Android 8.0 (API 26) or later; USB debugging for USB mode |
+| Phone app | Android 8.0 (API 26) or later; USB debugging for USB (ADB) mode, phone-side GKME USB (AOA) service for AOA mode |
 | Web gamepad | A modern mobile browser with WebSocket and ES Modules, on the same LAN as the PC |
 | Build | .NET 10 SDK + C/C++ toolchain; the Windows installer needs Inno Setup 7 |
 
 ### Linux runtime notes
 
 - The kernel USB/IP host controller must be loaded once per boot: `sudo modprobe vhci_hcd`. When the module is missing the app tries to load it directly or through `pkexec`;
+- USB AOA needs the app's root privileges (the AppImage requests them through `pkexec`, or run the publish binary with `sudo`) so libusb can open `/dev/bus/usb`; no WinUSB or udev rule is required. The AppImage carries `libusb-1.0.so.0`; for a plain publish folder install `libusb-1.0-0` (Debian/Ubuntu), `libusb1` (Fedora) or `libusb` (Arch);
 - Without FUSE, or when the AppImage runtime cannot mount, use `APPIMAGE_EXTRACT_AND_RUN=1`; distributions that no longer ship FUSE 2 by default need `libfuse2`;
 - Closing the window on Linux requires a desktop that can host StatusNotifierItem (KDE Plasma, Xfce, LXQt, GNOME with the AppIndicator extension, …). The app checks `org.kde.StatusNotifierWatcher` first and exits instead of hiding the window when no host exists;
 - Latin fonts are picked in order from common desktop UI fonts installed on the system (Noto Sans, Adwaita Sans, Cantarell, Ubuntu Sans, …) instead of relying on fontconfig's default match. With `fonts-noto-cjk` installed but no Latin Noto Sans, fontconfig resolves the default family to "Noto Sans CJK", which renders English with CJK Latin glyphs;
@@ -417,7 +418,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) | Checking the tray host on the Linux session bus |
 | [**GKMD**](https://github.com/4zyz4/GKMD) | Virtual USB gamepad engine (MIT) |
 | [SDL3 / HIDAPI](https://libsdl.org/) | Physical controller input and HID access on the phone |
-| [libusb](https://github.com/libusb/libusb) | USB enumeration, AOA control transfers and bulk streaming |
+| [libusb](https://github.com/libusb/libusb) | USB enumeration, AOA control transfers and bulk streaming on Windows and Linux |
 | [libwdi](https://github.com/pbatard/libwdi) | Generates and installs the WinUSB driver package AOA needs |
 
 ### Bundled third-party resources
@@ -428,5 +429,5 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | AppImage type-2 runtime | MIT | Prepended to the Linux AppImage payload, see `ThirdParty/AppImage/LICENSE` |
 | Android platform-tools (adb) | Apache-2.0 | Bundled adb for USB mode, see `platform-tools/NOTICE.txt` |
 | usbip-win2 driver package | BSD-2-Clause | Windows virtual host controller driver (UDE inf/sys/cat and root-hub filter), see `licenses\USBIP-WIN2-LICENSE.txt` after installation |
-| libusb 1.0.29 (x64 / ARM64) | LGPL-2.1-or-later | USB access for the AOA transport, see `ThirdParty/libusb/NOTICE.txt` and `licenses\LIBUSB-NOTICE.txt` |
+| libusb 1.0 (Windows x64 / ARM64: 1.0.29; Linux AppImage: build-host libusb) | LGPL-2.1-or-later | USB access for the AOA transport, see `ThirdParty/libusb/NOTICE.txt` and `licenses\LIBUSB-NOTICE.txt` |
 | libwdi (x64) | LGPL-3.0-or-later | Generates and installs the WinUSB package, see `ThirdParty/libwdi/NOTICE.txt` and `licenses\LIBWDI-NOTICE.txt` |

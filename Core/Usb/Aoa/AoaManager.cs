@@ -103,7 +103,9 @@ public sealed class AoaManager : IDisposable
             catch (DllNotFoundException)
             {
                 _initFailed = true;
-                LastError = "libusb-1.0.dll not found next to the executable";
+                LastError = OperatingSystem.IsWindows()
+                    ? "libusb-1.0.dll not found next to the executable"
+                    : "libusb-1.0.so.0 not found (install libusb-1.0-0 or use the AppImage)";
                 Log.Warn($"AOA: {LastError}");
             }
             catch (Exception ex)
@@ -224,8 +226,9 @@ public sealed class AoaManager : IDisposable
     /// <summary>
     /// Opens <paramref name="requested"/> as an accessory, switching a phone
     /// out of MTP mode first when necessary. Throws
-    /// <see cref="AoaDriverRequiredException"/> when the phone node is owned by
-    /// a non-WinUSB driver, and <see cref="AoaException"/> for protocol
+    /// <see cref="AoaDriverRequiredException"/> when libusb cannot open the
+    /// phone node (Windows: no WinUSB driver; Linux: missing permission or
+    /// interface held elsewhere), and <see cref="AoaException"/> for protocol
     /// failures.
     /// </summary>
     public AoaConnection Open(AoaDeviceSnapshot requested, CancellationToken cancellationToken = default)
@@ -393,14 +396,14 @@ public sealed class AoaManager : IDisposable
                     matched = true;
 
                     var open = LibUsb.libusb_open(device, out var handle);
-                    for (int retry = 0; open == LibUsb.ErrorAccess && retry < 5; retry++)
+                    for (int retry = 0; IsOpenBlocked(open) && retry < 5; retry++)
                     {
                         Thread.Sleep(200);
                         open = LibUsb.libusb_open(device, out handle);
                     }
                     if (open != LibUsb.Success)
                     {
-                        if (open == LibUsb.ErrorAccess || open == LibUsb.ErrorNotSupported)
+                        if (IsOpenBlocked(open))
                             driverError ??= new AoaDriverRequiredException(desc.idVendor, desc.idProduct, null, null,
                                 $"AOA accessory cannot be opened: {LibUsb.ErrorName(open)}");
                         else
@@ -410,7 +413,13 @@ public sealed class AoaManager : IDisposable
 
                     try
                     {
-                        LibUsb.libusb_set_configuration(handle, 1);
+                        // Linux: let libusb detach any kernel driver bound to
+                        // the interface before claiming it (and restore it on
+                        // release). Windows needs no equivalent; WinUSB is
+                        // installed up front instead.
+                        PrepareHandleForLinux(handle);
+                        if (OperatingSystem.IsWindows())
+                            LibUsb.libusb_set_configuration(handle, 1);
                         var endpoints = DiscoverEndpoints(device, requireAoaInterface: isGoogleAccessory);
                         if (endpoints == null)
                         {
@@ -424,10 +433,13 @@ public sealed class AoaManager : IDisposable
                         }
 
                         var ep = endpoints.Value;
-                        var claim = LibUsb.libusb_claim_interface(handle, ep.InterfaceNumber);
+                        var claim = ClaimInterface(handle, ep.InterfaceNumber);
                         if (claim != LibUsb.Success)
                         {
-                            lastError ??= new AoaException($"claim interface {ep.InterfaceNumber} failed: {LibUsb.ErrorName(claim)}");
+                            var claimMessage = $"claim interface {ep.InterfaceNumber} failed: {LibUsb.ErrorName(claim)}";
+                            if (OperatingSystem.IsLinux() && claim == LibUsb.ErrorBusy)
+                                claimMessage += " (another process still holds the accessory interface)";
+                            lastError ??= new AoaException(claimMessage);
                             LibUsb.libusb_close(handle);
                             continue;
                         }
@@ -484,23 +496,29 @@ public sealed class AoaManager : IDisposable
 
                     var open = LibUsb.libusb_open(device, out var handle);
                     // adb's handles can be released a moment after kill-server;
-                    // retry ACCESS briefly before asking for a driver install.
-                    for (int retry = 0; open == LibUsb.ErrorAccess && retry < 5; retry++)
+                    // retry ACCESS/BUSY briefly before asking for a driver install.
+                    for (int retry = 0; IsOpenBlocked(open) && retry < 5; retry++)
                     {
                         Thread.Sleep(200);
                         open = LibUsb.libusb_open(device, out handle);
                     }
                     if (open != LibUsb.Success)
                     {
-                        if (open == LibUsb.ErrorAccess || open == LibUsb.ErrorNotSupported)
+                        if (IsOpenBlocked(open))
                         {
-                            // ACCESS is a UAC/busy boundary: WinUSB on the MTP
-                            // interface is enough. NOT_SUPPORTED means a vendor
-                            // composite driver owns the root node, so the root
-                            // itself must be rebound (NEXPAD's distinction).
+                            // Windows: ACCESS is a UAC/busy boundary: WinUSB on
+                            // the MTP interface is enough. NOT_SUPPORTED means a
+                            // vendor composite driver owns the root node, so the
+                            // root itself must be rebound (NEXPAD's distinction).
+                            // Linux: ACCESS means /dev/bus/usb is not accessible
+                            // to this process (GKME is normally root) or another
+                            // process still holds the device.
                             var targetMi = open == LibUsb.ErrorAccess ? snapshot.MtpInterface : null;
+                            var message = OperatingSystem.IsLinux()
+                                ? $"cannot open USB device: {LibUsb.ErrorName(open)} (run as root or stop other tools holding the phone)"
+                                : $"USB device cannot be opened by libusb: {LibUsb.ErrorName(open)}";
                             driverError ??= new AoaDriverRequiredException(snapshot.VendorId, snapshot.ProductId,
-                                targetMi, snapshot.Product, $"USB device cannot be opened by libusb: {LibUsb.ErrorName(open)}");
+                                targetMi, snapshot.Product, message);
                         }
                         else
                         {
@@ -512,13 +530,25 @@ public sealed class AoaManager : IDisposable
                     var claimed = -1;
                     try
                     {
+                        PrepareHandleForLinux(handle);
                         claimed = ClaimAnyInterface(handle, snapshot.MtpInterface);
                         if (claimed < 0)
                         {
-                            lastError ??= new AoaException("no claimable USB interface");
-                            continue;
+                            // On Linux the AOA GET_PROTOCOL/SEND_STRING/START
+                            // requests are vendor control transfers on EP0 and
+                            // do not need an interface claim at all. That lets
+                            // the handshake go through while a desktop MTP
+                            // daemon or a kernel driver still holds an
+                            // interface. On Windows the claim is required.
+                            if (!OperatingSystem.IsLinux())
+                            {
+                                lastError ??= new AoaException("no claimable USB interface");
+                                continue;
+                            }
+                            Log.Info("AOA: no claimable interface; sending handshake on the control endpoint");
                         }
-                        Log.Info($"AOA: handshake on {snapshot.VendorId:X4}:{snapshot.ProductId:X4} interface {claimed}");
+                        Log.Info($"AOA: handshake on {snapshot.VendorId:X4}:{snapshot.ProductId:X4} " +
+                                 (claimed >= 0 ? $"interface {claimed}" : "EP0 only"));
                         SendAoaIdentification(handle, snapshot);
                         return;
                     }
@@ -550,12 +580,62 @@ public sealed class AoaManager : IDisposable
         }
     }
 
+    private static bool IsOpenBlocked(int error) =>
+        error == LibUsb.ErrorAccess ||
+        error == LibUsb.ErrorNotSupported ||
+        error == LibUsb.ErrorBusy;
+
+    /// <summary>
+    /// On Linux, arm libusb's automatic kernel-driver detach for this handle.
+    /// Claiming an interface then detaches its kernel driver (for example a
+    /// serial or network-sharing function of a composite phone) and releasing
+    /// it puts the driver back. Ignored on Windows and older libusb builds.
+    /// </summary>
+    private static void PrepareHandleForLinux(IntPtr handle)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        try
+        {
+            var result = LibUsb.libusb_set_auto_detach_kernel_driver(handle, 1);
+            if (result != LibUsb.Success && result != LibUsb.ErrorNotSupported)
+                Log.Warn($"AOA: libusb_set_auto_detach_kernel_driver failed: {LibUsb.ErrorName(result)}");
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // Very old libusb; ClaimInterface still tries an explicit detach.
+        }
+    }
+
+    /// <summary>
+    /// Claims one interface, retrying briefly on BUSY. On Linux the first BUSY
+    /// also triggers an explicit kernel-driver detach as a fallback for libusb
+    /// versions without auto-detach support.
+    /// </summary>
+    private static int ClaimInterface(IntPtr handle, int interfaceNumber)
+    {
+        int result = LibUsb.ErrorBusy;
+        for (int attempt = 0; attempt < 6; attempt++)
+        {
+            result = LibUsb.libusb_claim_interface(handle, interfaceNumber);
+            if (result == LibUsb.Success) return result;
+            if (result != LibUsb.ErrorBusy) break;
+
+            if (attempt == 0 && OperatingSystem.IsLinux())
+            {
+                try { LibUsb.libusb_detach_kernel_driver(handle, interfaceNumber); }
+                catch (EntryPointNotFoundException) { }
+            }
+            Thread.Sleep(100);
+        }
+        return result;
+    }
+
     private static int ClaimAnyInterface(IntPtr handle, int? preferred)
     {
-        if (preferred is { } mi && LibUsb.libusb_claim_interface(handle, mi) == LibUsb.Success)
+        if (preferred is { } mi && ClaimInterface(handle, mi) == LibUsb.Success)
             return mi;
         for (int i = 0; i < 8; i++)
-            if (LibUsb.libusb_claim_interface(handle, i) == LibUsb.Success)
+            if (ClaimInterface(handle, i) == LibUsb.Success)
                 return i;
         return -1;
     }

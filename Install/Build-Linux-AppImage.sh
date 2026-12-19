@@ -14,6 +14,11 @@
 # with APPIMAGE_RUNTIME=/path/to/runtime-<arch>.
 #
 # Output: bin/Release/GKME-v<version>-<rid>.AppImage
+#
+# The AppImage bundles libusb-1.0.so.0 for the AOA (USB without adb) transport
+# when a build matching the target architecture is available on the build host
+# (apt package libusb-1.0-0). Override the source with GKME_LIBUSB_SO=/path;
+# when none is found the AppImage falls back to the distribution's libusb.
 set -euo pipefail
 
 if [[ $# -ge 1 ]]; then
@@ -53,6 +58,54 @@ VERSION="${VERSION:-0.0.0}"
 SHORT_VERSION="$(echo "$VERSION" | cut -d. -f1-3)"
 OUTPUT="$REPO_ROOT/bin/$CONFIG/GKME-v$SHORT_VERSION-$RID.AppImage"
 
+# Locate a libusb-1.0.so.0 for the target architecture. The ELF e_machine
+# field is checked with od (always present) so a cross build can never pack a
+# host-architecture library by mistake.
+find_libusb() {
+    local machine
+    case "$APPIMAGE_ARCH" in
+        x86_64)  machine="3e00" ;;   # EM_X86_64, little endian
+        aarch64) machine="b700" ;;   # EM_AARCH64, little endian
+    esac
+
+    is_matching_elf() {
+        local file="$1" magic bytes
+        [[ -f "$file" ]] || return 1
+        magic="$(od -An -tx1 -N4 "$file" | tr -d ' \t\n')"
+        [[ "$magic" == "7f454c46" ]] || return 1
+        bytes="$(od -An -tx1 -j18 -N2 "$file" | tr -d ' \t\n')"
+        [[ "$bytes" == "$machine" ]]
+    }
+
+    if [[ -n "${GKME_LIBUSB_SO:-}" ]]; then
+        if is_matching_elf "$GKME_LIBUSB_SO"; then
+            printf '%s\n' "$GKME_LIBUSB_SO"
+            return 0
+        fi
+        echo "GKME_LIBUSB_SO does not point to a $APPIMAGE_ARCH ELF: $GKME_LIBUSB_SO" >&2
+        return 2
+    fi
+
+    local triple
+    case "$APPIMAGE_ARCH" in
+        x86_64)  triple="x86_64-linux-gnu" ;;
+        aarch64) triple="aarch64-linux-gnu" ;;
+    esac
+
+    local candidate
+    for candidate in \
+        "/usr/lib/$triple/libusb-1.0.so.0" \
+        "/lib/$triple/libusb-1.0.so.0" \
+        "/usr/lib64/libusb-1.0.so.0" \
+        "/usr/lib/libusb-1.0.so.0"; do
+        if is_matching_elf "$candidate"; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
 PUBLISH_ARGS=(publish "$CSPROJ" -c "$CONFIG" -r "$RID" -o "$PUBLISH_DIR")
 if [[ "$RID" == "linux-arm64" && "$(uname -m)" != "aarch64" ]]; then
     PUBLISH_ARGS+=(-p:ObjCopyName="${OBJCOPY:-aarch64-linux-gnu-objcopy}")
@@ -83,6 +136,19 @@ find "$PUBLISH_DIR" -maxdepth 1 -type f \
 for dir in web licenses; do
     if [[ -d "$PUBLISH_DIR/$dir" ]]; then cp -a "$PUBLISH_DIR/$dir" "$APPDIR/usr/bin/$dir"; fi
 done
+
+# AOA runtime (libusb-1.0.so.0): GKME's DllImport resolver looks next to the
+# executable first, so packing it here makes USB AOA work even when the target
+# distribution does not ship libusb. -L dereferences the soname symlink.
+if LIBUSB_SO="$(find_libusb)"; then
+    echo "=== Bundling libusb: $LIBUSB_SO ==="
+    cp -aL "$LIBUSB_SO" "$APPDIR/usr/bin/libusb-1.0.so.0"
+    chmod 644 "$APPDIR/usr/bin/libusb-1.0.so.0"
+else
+    LIBUSB_STATUS=$?
+    if [[ $LIBUSB_STATUS -eq 2 ]]; then exit 2; fi
+    echo "WARNING: no $APPIMAGE_ARCH libusb-1.0.so.0 found; the AppImage will use the system libusb (install libusb-1.0-0, or set GKME_LIBUSB_SO=...)." >&2
+fi
 
 # platform-tools holds one subfolder per OS; the AppImage ships only the Linux
 # adb (the Windows build would be dead weight). The executable bit is restored

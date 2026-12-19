@@ -192,11 +192,11 @@ public sealed class AdbManager : IDisposable
     }
 
     /// <summary>
-    /// Stops the shared adb server so it releases WinUSB interfaces that AOA
+    /// Stops the shared adb server so it releases the USB interface that AOA
     /// needs to open. A phone with USB debugging on exposes an ADB interface
-    /// bound to WinUSB; while the adb server holds that interface, libusb_open
-    /// returns LIBUSB_ERROR_ACCESS. The caller pauses its own ADB scan so the
-    /// server is not immediately restarted by the next probe.
+    /// held by adb (WinUSB on Windows, usbfs on Linux); while the server holds
+    /// it, libusb cannot open/claim the phone. The caller pauses its own ADB
+    /// scan so the server is not immediately restarted by the next probe.
     /// </summary>
     public void StopServer()
     {
