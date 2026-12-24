@@ -476,9 +476,9 @@ public sealed class StaticHost : IDisposable
         };
 
         // Dev layout: the app runs from bin/<cfg>/<tfm>/<rid>/ and the site
-        // lives in the sibling GKME-Web checkout. Walk up instead of assuming
-        // a fixed depth so the same lookup works on Windows and Linux (whose
-        // output folders have one component less).
+        // lives in the GKME-Web git submodule at the repository root. Walk up
+        // instead of assuming a fixed depth so the same lookup works on
+        // Windows and Linux (whose output folders have one component less).
         try
         {
             var dir = new DirectoryInfo(baseDir);

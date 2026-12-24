@@ -5,9 +5,9 @@
 #   * Windows 安装包（Inno Setup）与 Linux AppImage 统一由 Install\Build-Installer.ps1 构建
 #   * Linux 上的 AppImage 打包细节见 Install\Build-Linux-AppImage.sh
 #
-# 工程文件把同级目录的 GKMD 源码直接编译进产物，并在存在 GKME-Web 时
-# 打包网页手柄前端，所以检出本仓库后还要把这两个仓库克隆到同一父目录。
-# 需要锁定版本时，在仓库 Variables 里设置 GKMD_REF / GKME_WEB_REF。
+# 工程文件把同级目录的 GKMD 源码直接编译进产物，网页手柄 GKME-Web 则是
+# 本仓库的子模块，检出本仓库时需要递归初始化子模块；还需把 GKMD 克隆到
+# 同一父目录。需要锁定 GKMD 版本时，在仓库 Variables 里设置 GKMD_REF。
 
 name: CI
 
@@ -53,6 +53,8 @@ jobs:
     steps:
       - name: 检出本仓库
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: 安装 .NET 10 SDK
         uses: actions/setup-dotnet@v4
@@ -73,18 +75,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             clang zlib1g-dev build-essential
 
-      # GKME.csproj 通过 ..\GKMD 和 ..\GKME-Web 引用同级仓库：
-      # 工作区是 <root>/GKME-Windows/GKME-Windows，父目录可写，克隆到上一级即可。
+      # GKME.csproj 通过 ..\GKMD 引用同级仓库；GKME-Web 已由子模块检出在
+      # 本仓库的 GKME-Web/ 下。工作区是 <root>/GKME-Windows/GKME-Windows，
+      # 父目录可写，把 GKMD 克隆到上一级即可。
       - name: 克隆同级依赖仓库
         shell: bash
         run: |
           set -euxo pipefail
           git clone --depth 1 --branch "${{ vars.GKMD_REF || 'main' }}" \
             https://github.com/4zyz4/GKMD.git ../GKMD
-          # 网页手柄只是可选载荷，克隆失败时工程仍可编译，仅给出警告。
-          git clone --depth 1 --branch "${{ vars.GKME_WEB_REF || 'master' }}" \
-            https://github.com/4zyz4/GKME-Web.git ../GKME-Web \
-            || echo "::warning::GKME-Web 克隆失败，本次校验不含网页手柄载荷"
 
       - name: NativeAOT 发布 (${{ matrix.rid }})
         run: >-

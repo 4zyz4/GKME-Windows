@@ -229,14 +229,15 @@ Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，
 
 ### 目录布局
 
-项目把 [GKMD](../GKMD) 的源码直接编译进产物，并可选地把 [GKME-Web](../GKME-Web) 打包进 `web\`，因此三个仓库需要放在同一父目录下：
+项目把 [GKMD](../GKMD) 的源码直接编译进产物，网页手柄 [GKME-Web](../GKME-Web) 则作为 Git 子模块放在本仓库的 `GKME-Web/`（构建时打包进 `web\`）。因此只需把 `GKMD` 放在同一父目录下：
 
 ```
 DEV/
-├── GKME-Windows/   # 本仓库
-├── GKMD/           # 必需：虚拟设备引擎
-└── GKME-Web/       # 可选：网页手柄前端，存在时自动打包
+├── GKME-Windows/   # 本仓库（含 GKME-Web 子模块）
+└── GKMD/           # 必需：虚拟设备引擎
 ```
+
+首次克隆请加 `--recursive`；已经克隆但子模块目录为空时，在本仓库根目录执行 `git submodule update --init`。
 
 ### 前置条件
 
@@ -275,7 +276,7 @@ Install\Build-Installer.ps1 -Platform win-x64,linux-x64  # 构建指定平台
 Install\Build-Installer.ps1 -OutputDir D:\GKME-release -InstallDeps -Clean
 ```
 
-`-Platform` 默认为 `all`，可选 `win-x64`、`win-arm64`、`linux-x64`、`linux-arm64`，支持逗号分隔。Linux 平台会把本仓库及其同级的 `GKMD`（存在 `GKME-Web` 时一并）同步到 WSL 的 `~/gkme-build` 后再构建——从 `/mnt/c` 构建既慢又会丢失可执行位；可用 `-Distro`、`-BuildRoot`、`-InstallDeps`、`-Clean` 调整。各平台产物收集到 `Install\Output\<rid>\`，某个平台失败不会中断其余平台，但脚本最终会以非零码退出并在摘要中列出失败原因。Linux 上也可直接调用 shell 脚本：
+`-Platform` 默认为 `all`，可选 `win-x64`、`win-arm64`、`linux-x64`、`linux-arm64`，支持逗号分隔。Linux 平台会把本仓库（连同 `GKME-Web` 子模块）及其同级的 `GKMD` 同步到 WSL 的 `~/gkme-build` 后再构建——从 `/mnt/c` 构建既慢又会丢失可执行位；可用 `-Distro`、`-BuildRoot`、`-InstallDeps`、`-Clean` 调整。各平台产物收集到 `Install\Output\<rid>\`，某个平台失败不会中断其余平台，但脚本最终会以非零码退出并在摘要中列出失败原因。Linux 上也可直接调用 shell 脚本：
 
 ```bash
 ./Install/Build-Linux-AppImage.sh linux-x64      # → bin/Release/GKME-v<版本>-linux-x64.AppImage

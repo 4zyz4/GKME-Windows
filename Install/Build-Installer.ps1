@@ -128,7 +128,8 @@ function Invoke-WindowsBuild {
     Write-Host "AOA native dependencies: libusb-1.0.dll$(if ($Architecture -eq 'x64') { ', libwdi.dll' } else { '' })"
 
     # 清除 publish\web 中残留的版本控制元数据。旧版 GKME.csproj 会整仓库
-    # 复制 GKME-Web（含 .git），而 PreserveNewest 不会删除旧文件。
+    # 复制 GKME-Web（含 .git），而 PreserveNewest 不会删除旧文件；子模块的
+    # .git 现在是文件，也在这里兜底清理。
     $WebPublishDir = Join-Path $PublishDir 'web'
     if (Test-Path -LiteralPath $WebPublishDir) {
         Write-Host "=== Stripping repository metadata from publish\web ==="

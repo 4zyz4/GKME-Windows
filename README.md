@@ -229,14 +229,15 @@ The Windows installer creates a Start menu entry, a desktop shortcut and an unin
 
 ### Directory layout
 
-The project compiles the sources of [GKMD](../GKMD) straight into the output and optionally packs [GKME-Web](../GKME-Web) into `web\`, so the three repositories must sit under one parent directory:
+The project compiles the sources of [GKMD](../GKMD) straight into the output, while the web gamepad [GKME-Web](../GKME-Web) is a Git submodule of this repository at `GKME-Web/` (packed into `web\` during the build). Only `GKMD` therefore needs to sit in the same parent directory:
 
 ```
 DEV/
-├── GKME-Windows/   # this repository
-├── GKMD/           # required: virtual device engine
-└── GKME-Web/       # optional: web gamepad frontend, packed when present
+├── GKME-Windows/   # this repository (with the GKME-Web submodule)
+└── GKMD/           # required: virtual device engine
 ```
+
+Clone with `--recursive`; for an existing clone whose submodule directory is empty, run `git submodule update --init` in the repository root.
 
 ### Prerequisites
 
@@ -275,7 +276,7 @@ Install\Build-Installer.ps1 -Platform win-x64,linux-x64  # build selected platfo
 Install\Build-Installer.ps1 -OutputDir D:\GKME-release -InstallDeps -Clean
 ```
 
-`-Platform` defaults to `all` and accepts `win-x64`, `win-arm64`, `linux-x64` and `linux-arm64`, comma-separated. The Linux platforms sync this repository and its sibling `GKMD` (plus `GKME-Web` when present) into `~/gkme-build` inside WSL before building — building from `/mnt/c` is slow and loses the executable bit. `-Distro`, `-BuildRoot`, `-InstallDeps` and `-Clean` adjust that behavior. Artifacts are collected into `Install\Output\<rid>\`; one failing platform does not stop the others, but the script exits non-zero and lists the failures in its summary. On Linux the shell script can also be called directly:
+`-Platform` defaults to `all` and accepts `win-x64`, `win-arm64`, `linux-x64` and `linux-arm64`, comma-separated. The Linux platforms sync this repository (including its `GKME-Web` submodule) and its sibling `GKMD` into `~/gkme-build` inside WSL before building — building from `/mnt/c` is slow and loses the executable bit. `-Distro`, `-BuildRoot`, `-InstallDeps` and `-Clean` adjust that behavior. Artifacts are collected into `Install\Output\<rid>\`; one failing platform does not stop the others, but the script exits non-zero and lists the failures in its summary. On Linux the shell script can also be called directly:
 
 ```bash
 ./Install/Build-Linux-AppImage.sh linux-x64      # → bin/Release/GKME-v<version>-linux-x64.AppImage

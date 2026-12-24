@@ -6,10 +6,10 @@
 # Normally invoked by Build-Installer.ps1, which passes Windows paths; every option
 # is --name=value so no positional quoting games are needed.
 #
-# Steps: sync the checkout (GKME-Windows + sibling GKMD + optional GKME-Web)
-# into the Linux filesystem, restore permissions, publish with the Linux .NET
-# SDK (NativeAOT cannot cross-compile), optionally wrap it into an AppImage,
-# then copy the artifact back to the Windows bin folder.
+# Steps: sync the checkout (GKME-Windows including its GKME-Web submodule +
+# sibling GKMD) into the Linux filesystem, restore permissions, publish with
+# the Linux .NET SDK (NativeAOT cannot cross-compile), optionally wrap it into
+# an AppImage, then copy the artifact back to the Windows bin folder.
 set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -19,7 +19,7 @@ usage() {
     cat <<'EOF'
 usage: Build-Linux-InWsl.sh --src=<dir> [options]
 
-  --src=<dir>           directory containing GKME-Windows (and GKMD / GKME-Web)
+  --src=<dir>           directory containing GKME-Windows and sibling GKMD
   --rid=<rid>           linux-x64 (default: detected), linux-arm64, or auto
   --config=<cfg>        Release (default) or Debug
   --target=<task>       AppImage (default) or Publish
@@ -134,9 +134,6 @@ log "Host: $(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-unknown}") $(
 log "Build: $TARGET $RID ($CONFIG) -> $REPO"
 
 ITEMS=(GKME-Windows GKMD)
-if [[ -d "$SRC_PARENT/GKME-Web" ]]; then
-    ITEMS+=(GKME-Web)
-fi
 EXCLUDES=(
     --exclude=bin --exclude=obj --exclude=.git --exclude=.vs
     --exclude=.idea --exclude=.vscode --exclude=node_modules --exclude='*.user'
@@ -144,7 +141,7 @@ EXCLUDES=(
 
 if [[ "$CLEAN" == 1 ]]; then
     log "Removing the previous build tree"
-    rm -rf "$BUILD_ROOT/GKME-Windows" "$BUILD_ROOT/GKMD" "$BUILD_ROOT/GKME-Web"
+    rm -rf "$BUILD_ROOT/GKME-Windows" "$BUILD_ROOT/GKMD"
 fi
 mkdir -p "$BUILD_ROOT"
 
