@@ -136,8 +136,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="GKMD\**\*.cs"
-             Exclude="GKMD\bin\**;GKMD\obj\**;GKMD\tools\**;GKMD\Native\**;GKMD\AssemblyInfo.cs" />
+    <!-- GKMD is the in-repo GKMD/ submodule, so the SDK's default compile
+         glob already picks up its sources. Drop only the files that are not
+         part of the library: build outputs, smoke tools, native ABI wrappers
+         and the standalone assembly attributes. -->
+    <Compile Remove="GKMD\bin\**;GKMD\obj\**;GKMD\tools\**;GKMD\Native\**;GKMD\AssemblyInfo.cs" />
     <EmbeddedResource Include="GKMD\Resources\THIRD-PARTY-NOTICES.txt">
       <LogicalName>GKMD.Resources.THIRD-PARTY-NOTICES.txt</LogicalName>
     </EmbeddedResource>
