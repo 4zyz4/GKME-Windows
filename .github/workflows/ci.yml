@@ -5,9 +5,8 @@
 #   * Windows 安装包（Inno Setup）与 Linux AppImage 统一由 Install\Build-Installer.ps1 构建
 #   * Linux 上的 AppImage 打包细节见 Install\Build-Linux-AppImage.sh
 #
-# 工程文件把同级目录的 GKMD 源码直接编译进产物，网页手柄 GKME-Web 则是
-# 本仓库的子模块，检出本仓库时需要递归初始化子模块；还需把 GKMD 克隆到
-# 同一父目录。需要锁定 GKMD 版本时，在仓库 Variables 里设置 GKMD_REF。
+# 工程文件把 GKMD 与 GKME-Web 的源码直接编译进产物，两者都是本仓库的
+# Git 子模块，检出本仓库时需要递归初始化子模块。
 
 name: CI
 
@@ -74,16 +73,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang zlib1g-dev build-essential
-
-      # GKME.csproj 通过 ..\GKMD 引用同级仓库；GKME-Web 已由子模块检出在
-      # 本仓库的 GKME-Web/ 下。工作区是 <root>/GKME-Windows/GKME-Windows，
-      # 父目录可写，把 GKMD 克隆到上一级即可。
-      - name: 克隆同级依赖仓库
-        shell: bash
-        run: |
-          set -euxo pipefail
-          git clone --depth 1 --branch "${{ vars.GKMD_REF || 'main' }}" \
-            https://github.com/4zyz4/GKMD.git ../GKMD
 
       - name: NativeAOT 发布 (${{ matrix.rid }})
         run: >-

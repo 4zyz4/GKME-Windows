@@ -1,3 +1,6 @@
 [submodule "GKME-Web"]
 	path = GKME-Web
 	url = https://github.com/4zyz4/GKME-Web.git
+[submodule "GKMD"]
+	path = GKMD
+	url = https://github.com/4zyz4/GKMD.git

@@ -41,8 +41,8 @@ Explain any impact on:
 - the protobuf wire protocol shared with the Android client and the web controller (`proto/gamepad_state.proto`)
   (changes must land in GKME and GKME-Web at the same time)
 - persisted data (`%LOCALAPPDATA%\GKME\settings.json`, `device-modes.json`)
-- virtual device reports and HID descriptors (`Core/Personas/`, GKMD)
-- the GKMD sources compiled from `..\GKMD` (submit those changes to the GKMD repository)
+- virtual device reports and HID descriptors (`Core/Personas/`, GKMD submodule)
+- the GKMD sources in the `GKMD/` submodule (submit those changes to the GKMD repository)
 - installer / AppImage layout and the bundled adb (`platform-tools/`)
 Write "None" if not applicable.
 -->
@@ -55,4 +55,4 @@ Write "None" if not applicable.
 - [ ] I have updated the documentation (`README.md` / `README.zh-CN.md`) and code comments where behavior changed.
 - [ ] I have not included build outputs (`bin/`, `obj/`, `Install/Output/`, `*.exe`, AppImage), `.vs/`, logs, or local settings files.
 - [ ] I have not changed `<Version>` in `GKME.csproj` (releases are handled by the maintainer).
-- [ ] Changes to `..\GKMD` are submitted in the [GKMD](https://github.com/4zyz4/GKMD) repository instead of patching the local copy.
+- [ ] Changes to the `GKMD/` submodule are submitted in the [GKMD](https://github.com/4zyz4/GKMD) repository instead of patching the local copy.

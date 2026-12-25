@@ -182,8 +182,8 @@ function Invoke-LinuxBuild {
     }
 
     $sourceParent = Split-Path -Parent $repoRoot
-    if (-not (Test-Path (Join-Path $sourceParent 'GKMD'))) {
-        throw "未找到 GKMD 源码：$sourceParent\GKMD。GKME.csproj 直接编译同级目录的 GKMD，请保持目录结构不变。"
+    if (-not (Test-Path (Join-Path $repoRoot 'GKMD\GKMD.csproj'))) {
+        throw "未找到 GKMD 子模块：$repoRoot\GKMD。请先执行 git submodule update --init --recursive。"
     }
 
     $wslPrefix = @()

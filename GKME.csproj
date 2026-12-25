@@ -113,10 +113,10 @@
       <ProtoRoot>proto</ProtoRoot>
     </Protobuf>
   </ItemGroup>
-  <!-- GKMD is compiled from source into this AOT image. Its release
-       artifact is a NativeAOT C ABI library (GKMD.dll / libGKMD.so) and
-       can no longer be referenced as a managed assembly, so the sources
-       and embedded payload are pulled in directly. -->
+  <!-- GKMD is a Git submodule at GKMD/ and is compiled from source into
+       this AOT image. Its release artifact is a NativeAOT C ABI library
+       (GKMD.dll / libGKMD.so) and can no longer be referenced as a managed
+       assembly, so the sources and embedded payload are pulled in directly. -->
   <PropertyGroup>
     <UsbipPayloadArch Condition="'$(UsbipPayloadArch)' == '' and '$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.ToLowerInvariant().Contains('arm64'))">arm64</UsbipPayloadArch>
     <UsbipPayloadArch Condition="'$(UsbipPayloadArch)' == ''">x64</UsbipPayloadArch>
@@ -130,15 +130,15 @@
          signed usbip-win2 payload itself: the host controller UDE inf/sys/cat
          plus the root-hub filter. GKME compiles the GKMD sources into its own
          assembly, so it has to carry the same manifest resource names. -->
-    <EmbeddedResource Include="..\GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_ude.inf;..\GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_ude.sys;..\GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_ude.cat;..\GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_filter.sys">
+    <EmbeddedResource Include="GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_ude.inf;GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_ude.sys;GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_ude.cat;GKMD\Resources\usbip\$(UsbipPayloadArch)\usbip2_filter.sys">
       <LogicalName>GKMD.Usbip.$(UsbipPayloadArch).%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\GKMD\**\*.cs"
-             Exclude="..\GKMD\bin\**;..\GKMD\obj\**;..\GKMD\tools\**;..\GKMD\Native\**;..\GKMD\AssemblyInfo.cs" />
-    <EmbeddedResource Include="..\GKMD\Resources\THIRD-PARTY-NOTICES.txt">
+    <Compile Include="GKMD\**\*.cs"
+             Exclude="GKMD\bin\**;GKMD\obj\**;GKMD\tools\**;GKMD\Native\**;GKMD\AssemblyInfo.cs" />
+    <EmbeddedResource Include="GKMD\Resources\THIRD-PARTY-NOTICES.txt">
       <LogicalName>GKMD.Resources.THIRD-PARTY-NOTICES.txt</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
@@ -153,12 +153,12 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
-    <Content Include="..\GKMD\LICENSE">
+    <Content Include="GKMD\LICENSE">
       <Link>licenses\GKMD-LICENSE.txt</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
-    <Content Include="..\GKMD\Resources\THIRD-PARTY-NOTICES.txt">
+    <Content Include="GKMD\Resources\THIRD-PARTY-NOTICES.txt">
       <Link>licenses\USBIP-WIN2-LICENSE.txt</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

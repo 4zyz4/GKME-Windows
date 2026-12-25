@@ -72,7 +72,7 @@
 | Windows 10 / 11（x64 / ARM64） | [usbip-win2](https://github.com/vadimgrn/usbip-win2) | 通过应用清单申请管理员权限；安装包会预装内嵌的签名驱动，运行中缺失或损坏时仍可在应用内按需修复 |
 | Linux（主线内核 4.x+，x64 / ARM64） | 内核自带 `vhci_hcd`（USB/IP） | 挂载虚拟设备写入 root 所有的 sysfs 属性，因此需要 root 权限 |
 
-虚拟设备引擎 [GKMD](../GKMD) 以源码方式编译进同一个 NativeAOT 映像，Windows 与 Linux 共用同一套设备实现，只是换成各自的主机控制器后端。
+虚拟设备引擎 [GKMD](GKMD)（本仓库子模块）以源码方式编译进同一个 NativeAOT 映像，Windows 与 Linux 共用同一套设备实现，只是换成各自的主机控制器后端。
 
 ---
 
@@ -229,15 +229,15 @@ Windows 安装包会创建开始菜单项、桌面快捷方式与卸载程序，
 
 ### 目录布局
 
-项目把 [GKMD](../GKMD) 的源码直接编译进产物，网页手柄 [GKME-Web](../GKME-Web) 则作为 Git 子模块放在本仓库的 `GKME-Web/`（构建时打包进 `web\`）。因此只需把 `GKMD` 放在同一父目录下：
+项目把 [GKMD](GKMD) 与网页手柄 [GKME-Web](GKME-Web) 都作为 Git 子模块放在本仓库根目录（`GKMD/`、`GKME-Web/`）。GKMD 的源码直接编译进同一个 NativeAOT 产物，GKME-Web 构建时打包进 `web\`。因此克隆本仓库时递归拉取子模块即可，不需要在同级目录另外准备 GKMD：
 
 ```
-DEV/
-├── GKME-Windows/   # 本仓库（含 GKME-Web 子模块）
-└── GKMD/           # 必需：虚拟设备引擎
+GKME-Windows/
+├── GKME-Web/   # 子模块：网页手柄
+└── GKMD/       # 子模块：虚拟设备引擎
 ```
 
-首次克隆请加 `--recursive`；已经克隆但子模块目录为空时，在本仓库根目录执行 `git submodule update --init`。
+首次克隆请加 `--recursive`；已经克隆但子模块目录为空时，在本仓库根目录执行 `git submodule update --init --recursive`。
 
 ### 前置条件
 
@@ -276,7 +276,7 @@ Install\Build-Installer.ps1 -Platform win-x64,linux-x64  # 构建指定平台
 Install\Build-Installer.ps1 -OutputDir D:\GKME-release -InstallDeps -Clean
 ```
 
-`-Platform` 默认为 `all`，可选 `win-x64`、`win-arm64`、`linux-x64`、`linux-arm64`，支持逗号分隔。Linux 平台会把本仓库（连同 `GKME-Web` 子模块）及其同级的 `GKMD` 同步到 WSL 的 `~/gkme-build` 后再构建——从 `/mnt/c` 构建既慢又会丢失可执行位；可用 `-Distro`、`-BuildRoot`、`-InstallDeps`、`-Clean` 调整。各平台产物收集到 `Install\Output\<rid>\`，某个平台失败不会中断其余平台，但脚本最终会以非零码退出并在摘要中列出失败原因。Linux 上也可直接调用 shell 脚本：
+`-Platform` 默认为 `all`，可选 `win-x64`、`win-arm64`、`linux-x64`、`linux-arm64`，支持逗号分隔。Linux 平台会把本仓库（连同 `GKME-Web`、`GKMD` 子模块）同步到 WSL 的 `~/gkme-build` 后再构建——从 `/mnt/c` 构建既慢又会丢失可执行位；可用 `-Distro`、`-BuildRoot`、`-InstallDeps`、`-Clean` 调整。各平台产物收集到 `Install\Output\<rid>\`，某个平台失败不会中断其余平台，但脚本最终会以非零码退出并在摘要中列出失败原因。Linux 上也可直接调用 shell 脚本：
 
 ```bash
 ./Install/Build-Linux-AppImage.sh linux-x64      # → bin/Release/GKME-v<版本>-linux-x64.AppImage
@@ -403,7 +403,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 | 项目 | 用途 |
 |------|------|
-| [**HIDMaestro**](https://github.com/hifihedgehog/HIDMaestro) | 虚拟手柄驱动框架；[GKMD](../GKMD) 即由其 1.5.1 衍生 |
+| [**HIDMaestro**](https://github.com/hifihedgehog/HIDMaestro) | 虚拟手柄驱动框架；[GKMD](GKMD) 即由其 1.5.1 衍生 |
 | [**usbip-win2**](https://github.com/vadimgrn/usbip-win2) | Windows 端虚拟 HID 设备桥接驱动（USB/IP 主机控制器） |
 | [**Moonlight**](https://github.com/moonlight-stream/moonlight-android) | DualSense 触摸板识别算法参考 |
 | [**Axixi2233/moonlight-android**](https://github.com/Axixi2233/moonlight-android) | 实体手柄 USB 驱动来源 |

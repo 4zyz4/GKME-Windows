@@ -72,7 +72,7 @@ Turn an Android phone into a virtual gamepad on your PC — or a virtual keyboar
 | Windows 10 / 11 (x64 / ARM64) | [usbip-win2](https://github.com/vadimgrn/usbip-win2) | Requests administrator rights through the application manifest; the installer pre-installs the embedded signed driver, and a missing or damaged driver can still be repaired on demand inside the app |
 | Linux (mainline kernel 4.x+, x64 / ARM64) | Built-in `vhci_hcd` (USB/IP) | Attaching a virtual device writes root-owned sysfs attributes, so root privileges are required |
 
-The virtual device engine [GKMD](../GKMD) is compiled into the same NativeAOT image from source. Windows and Linux share one device implementation and only swap in their respective host controller backend.
+The virtual device engine [GKMD](GKMD) (a submodule of this repository) is compiled into the same NativeAOT image from source. Windows and Linux share one device implementation and only swap in their respective host controller backend.
 
 ---
 
@@ -229,15 +229,15 @@ The Windows installer creates a Start menu entry, a desktop shortcut and an unin
 
 ### Directory layout
 
-The project compiles the sources of [GKMD](../GKMD) straight into the output, while the web gamepad [GKME-Web](../GKME-Web) is a Git submodule of this repository at `GKME-Web/` (packed into `web\` during the build). Only `GKMD` therefore needs to sit in the same parent directory:
+Both the virtual device engine [GKMD](GKMD) and the web gamepad [GKME-Web](GKME-Web) are Git submodules at this repository's root (`GKMD/`, `GKME-Web/`). GKMD's sources are compiled straight into the same NativeAOT output, while GKME-Web is packed into `web\` during the build. Just clone this repository with its submodules; no separate sibling `GKMD` directory is needed:
 
 ```
-DEV/
-├── GKME-Windows/   # this repository (with the GKME-Web submodule)
-└── GKMD/           # required: virtual device engine
+GKME-Windows/
+├── GKME-Web/   # submodule: web gamepad
+└── GKMD/       # submodule: virtual device engine
 ```
 
-Clone with `--recursive`; for an existing clone whose submodule directory is empty, run `git submodule update --init` in the repository root.
+Clone with `--recursive`; for an existing clone whose submodule directories are empty, run `git submodule update --init --recursive` in the repository root.
 
 ### Prerequisites
 
@@ -276,7 +276,7 @@ Install\Build-Installer.ps1 -Platform win-x64,linux-x64  # build selected platfo
 Install\Build-Installer.ps1 -OutputDir D:\GKME-release -InstallDeps -Clean
 ```
 
-`-Platform` defaults to `all` and accepts `win-x64`, `win-arm64`, `linux-x64` and `linux-arm64`, comma-separated. The Linux platforms sync this repository (including its `GKME-Web` submodule) and its sibling `GKMD` into `~/gkme-build` inside WSL before building — building from `/mnt/c` is slow and loses the executable bit. `-Distro`, `-BuildRoot`, `-InstallDeps` and `-Clean` adjust that behavior. Artifacts are collected into `Install\Output\<rid>\`; one failing platform does not stop the others, but the script exits non-zero and lists the failures in its summary. On Linux the shell script can also be called directly:
+`-Platform` defaults to `all` and accepts `win-x64`, `win-arm64`, `linux-x64` and `linux-arm64`, comma-separated. The Linux platforms sync this repository (including its `GKME-Web` and `GKMD` submodules) into `~/gkme-build` inside WSL before building — building from `/mnt/c` is slow and loses the executable bit. `-Distro`, `-BuildRoot`, `-InstallDeps` and `-Clean` adjust that behavior. Artifacts are collected into `Install\Output\<rid>\`; one failing platform does not stop the others, but the script exits non-zero and lists the failures in its summary. On Linux the shell script can also be called directly:
 
 ```bash
 ./Install/Build-Linux-AppImage.sh linux-x64      # → bin/Release/GKME-v<version>-linux-x64.AppImage
@@ -403,7 +403,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 | Project | Purpose |
 |---------|---------|
-| [**HIDMaestro**](https://github.com/hifihedgehog/HIDMaestro) | Virtual gamepad driver framework; [GKMD](../GKMD) is derived from its 1.5.1 |
+| [**HIDMaestro**](https://github.com/hifihedgehog/HIDMaestro) | Virtual gamepad driver framework; [GKMD](GKMD) is derived from its 1.5.1 |
 | [**usbip-win2**](https://github.com/vadimgrn/usbip-win2) | Windows virtual HID device bridge driver (USB/IP host controller) |
 | [**Moonlight**](https://github.com/moonlight-stream/moonlight-android) | Reference for the DualSense touchpad detection algorithm |
 | [**Axixi2233/moonlight-android**](https://github.com/Axixi2233/moonlight-android) | Source of the physical controller USB driver |

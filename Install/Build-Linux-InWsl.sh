@@ -6,8 +6,8 @@
 # Normally invoked by Build-Installer.ps1, which passes Windows paths; every option
 # is --name=value so no positional quoting games are needed.
 #
-# Steps: sync the checkout (GKME-Windows including its GKME-Web submodule +
-# sibling GKMD) into the Linux filesystem, restore permissions, publish with
+# Steps: sync the checkout (GKME-Windows including its GKME-Web and GKMD
+# submodules) into the Linux filesystem, restore permissions, publish with
 # the Linux .NET SDK (NativeAOT cannot cross-compile), optionally wrap it into
 # an AppImage, then copy the artifact back to the Windows bin folder.
 set -euo pipefail
@@ -19,7 +19,7 @@ usage() {
     cat <<'EOF'
 usage: Build-Linux-InWsl.sh --src=<dir> [options]
 
-  --src=<dir>           directory containing GKME-Windows and sibling GKMD
+  --src=<dir>           directory containing GKME-Windows (with its submodules)
   --rid=<rid>           linux-x64 (default: detected), linux-arm64, or auto
   --config=<cfg>        Release (default) or Debug
   --target=<task>       AppImage (default) or Publish
@@ -64,7 +64,7 @@ done
 # Accept both Windows (C:\...) and Linux paths.
 SRC_PARENT="$(wslpath -u "$SRC_WIN" 2>/dev/null || printf '%s' "$SRC_WIN")"
 [[ -d "$SRC_PARENT/GKME-Windows" ]] || die "not found: $SRC_PARENT/GKME-Windows"
-[[ -d "$SRC_PARENT/GKMD" ]] || die "not found: $SRC_PARENT/GKMD (it must be a sibling of GKME-Windows)"
+[[ -f "$SRC_PARENT/GKME-Windows/GKMD/GKMD.csproj" ]] || die "not found: $SRC_PARENT/GKME-Windows/GKMD (run git submodule update --init --recursive)"
 
 case "$RID" in
     ''|auto)
@@ -133,7 +133,7 @@ fi
 log "Host: $(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-unknown}") $(uname -m)"
 log "Build: $TARGET $RID ($CONFIG) -> $REPO"
 
-ITEMS=(GKME-Windows GKMD)
+ITEMS=(GKME-Windows)
 EXCLUDES=(
     --exclude=bin --exclude=obj --exclude=.git --exclude=.vs
     --exclude=.idea --exclude=.vscode --exclude=node_modules --exclude='*.user'
@@ -141,7 +141,7 @@ EXCLUDES=(
 
 if [[ "$CLEAN" == 1 ]]; then
     log "Removing the previous build tree"
-    rm -rf "$BUILD_ROOT/GKME-Windows" "$BUILD_ROOT/GKMD"
+    rm -rf "$BUILD_ROOT/GKME-Windows"
 fi
 mkdir -p "$BUILD_ROOT"
 
