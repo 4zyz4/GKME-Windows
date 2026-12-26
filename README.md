@@ -21,20 +21,20 @@
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey.svg" alt="Platforms"/>
 </p>
 
-Turn an Android phone into a virtual gamepad on your PC — or a virtual keyboard and mouse. The desktop app receives button, stick, gyroscope and touch data from the phone over a WiFi LAN, a direct USB connection, Bluetooth (Connect GKME) or the web gamepad, then hands it to the system as a virtual USB device. Games and applications see a real DualShock 4, DualSense, Xbox or Switch controller.
+Turn an Android phone into a virtual gamepad on your PC — or a virtual keyboard and mouse. The desktop app receives button, stick, gyroscope and touch data from the phone over a WiFi LAN, a direct USB connection (AOA is the default and recommended cable mode), Bluetooth (Connect GKME) or the web gamepad, then hands it to the system as a virtual USB device. Games and applications see a real DualShock 4, DualSense, Xbox or Switch controller.
 
-- 💬 QQ group (Chinese): **639317971**
-- 📱 Android app: [GKME](https://github.com/4zyz4/GKME)
-- 🌐 Web gamepad: [GKME-Web](https://github.com/4zyz4/GKME-Web)
-- ⚙️ Virtual device engine: [GKMD](https://github.com/4zyz4/GKMD)
+- QQ group (Chinese): **639317971**
+- Android app: [GKME](https://github.com/4zyz4/GKME)
+- Web gamepad: [GKME-Web](https://github.com/4zyz4/GKME-Web)
+- Virtual device engine: [GKMD](https://github.com/4zyz4/GKMD)
 
 ## Contents
 
 - [Screenshots](#screenshots)
 - [Supported platforms](#supported-platforms)
 - [Features](#features)
+- [Quick start](#quick-start)
 - [How it works](#how-it-works)
-- [Getting started](#getting-started)
 - [Download and installation](#download-and-installation)
 - [Building from source](#building-from-source)
 - [System requirements](#system-requirements)
@@ -78,31 +78,34 @@ The virtual device engine [GKMD](GKMD) (a submodule of this repository) is compi
 
 ## Features
 
-### 🔌 Connections
+GKME Desktop is the receiver side of the GKME family. It discovers controllers, receives input from them, presents each controller to the system as a real USB HID device, and sends the system's feedback back to the phone. **USB AOA is the default and recommended cable mode**; WiFi, BLE, the built-in web gamepad and ADB as a fallback cover the remaining cases.
+
+### Connection Methods
 
 | Feature | Notes |
 |---------|-------|
+| **USB (AOA, recommended)** | Default and recommended USB transport: no adb and no USB debugging required. The host sends the standard AOA handshake and streams the same protobuf frames over the accessory's bulk endpoints. On Windows the first connect offers to bind the phone to WinUSB through libwdi (auto-install on x64); on Linux no driver installation is needed and libusb is bundled with the AppImage. While AOA is in use, GKME pauses its ADB discovery and stops adb for the handshake, then resumes afterwards. |
 | **WiFi LAN** | Automatic discovery or manual IP entry, UDP + Protobuf transport, automatic reconnection after a drop |
-| **USB (ADB)** | Direct connection through `adb forward` — no LAN needed and lower latency; an already running adb is preferred, then `PATH` / Android SDK, and finally the bundled `platform-tools` |
-| **USB (AOA)** | Direct USB without adb or USB debugging. The host switches the phone into Android Open Accessory mode and streams over the accessory's bulk endpoints; a phone without the ADB interface gets an AOA card instead of the ADB card. On Windows the first AOA connect prompts to bind the phone to WinUSB (the same mechanism Zadig uses); on Linux no driver installation is needed and libusb is bundled with the AppImage |
-| **Bluetooth (Connect GKME)** | BLE GATT link between the phone and the controlled device running GKME (gamepad, keyboard/mouse, precision touchpad, rumble and LED supported; audio and microphone are heavily downsampled best-effort streams over BLE). On the phone choose Bluetooth → Connect GKME and start the service; it advertises a connectable BLE GKME service, and the controlled device lists a Bluetooth card without pairing or classic Bluetooth (Windows and Linux/BlueZ) |
-| **Web gamepad** | Built-in HTTP + WebSocket server (default port `37285`) hosting [GKME-Web](https://github.com/4zyz4/GKME-Web). Open the address or scan the QR code in a phone browser and it works as a gamepad with no client to install; one click enables the built-in self-signed HTTPS, which browsers require before exposing gyroscope / accelerometer (motion) data |
+| **Bluetooth (Connect GKME)** | BLE GATT link between the phone and the controlled device running GKME (Windows and Linux/BlueZ). Supports gamepad, keyboard/mouse, precision touchpad, rumble and LED; audio and microphone use compact best-effort streams over BLE (downlink 40 ms IMA-ADPCM: 8 kHz mono speaker + 2 kHz stereo voice coils, ~6.5 KB/s; uplink 4 kHz 8-bit, ~4.5 KB/s; input is batched and capped at 60 Hz). On the phone choose Bluetooth → Connect GKME and start the service; no pairing or classic discovery is needed. |
+| **Web gamepad** | Built-in HTTP + WebSocket server (default port `37285`) hosting [GKME-Web](https://github.com/4zyz4/GKME-Web). Open the shown address or scan the QR code in a phone browser and it works as a gamepad with no client to install; the card supports network interface selection, and one click enables built-in self-signed HTTPS, which browsers require before exposing gyroscope / accelerometer (motion) data. |
+| **USB (ADB, fallback)** | Fallback USB transport for systems where AOA is unavailable or restricted. Connects through `adb forward` — no LAN needed and lower latency. An already running adb is preferred, then `PATH` / Android SDK, and finally the bundled `platform-tools`. Requires USB debugging on the phone. |
 | **Manual connection** | Enter the phone IP directly; broadcasts and handshakes carry a device identifier (MAC / adb serial) so multiple devices stay distinguishable |
 | **Merged endpoints** | One phone seen through several network interfaces is merged into a single device card; expand the card to connect per IP |
 
-### 🎮 Virtual gamepads
+### Virtual Gamepads & Shared HID
 
 | Feature | Notes |
 |---------|-------|
 | **Multiple models** | DualShock 4, DualSense, Xbox 360, Xbox One, Xbox Series X\|S, Switch Pro, dual Joy-Con |
 | **Dual Joy-Con** | Presented as two independent USB HID devices (`057E:2006` / `057E:2007`) and recognized as two real Joy-Con |
 | **Per-device model memory** | Each device card picks its own model; the choice is stored per device ID in `device-modes.json` and reused on reconnect or automatic restore |
-| **Parallel devices** | Several phones or browser sessions can connect at once, each with its own virtual gamepad |
-| **Complete input** | ABXY, sticks, D-pad, analog triggers, bumpers, L3/R3, share button, DS4 touchpad, gyroscope and accelerometer, battery and charging state |
-| **Virtual keyboard and mouse** | A USB HID keyboard and mouse are created for the session as well, consuming key presses, mouse movement, wheel and scan codes sent by the phone |
+| **Parallel devices** | Several phones or browser sessions can connect at once, each with its own virtual gamepad; gamepads stay independent |
+| **Complete input** | ABXY, sticks, D-pad, analog triggers, bumpers, L3/R3, share button, DS4 touchpad, gyroscope and accelerometer |
+| **Shared virtual keyboard and mouse** | One USB HID keyboard/mouse pair is shared by all connected sessions. Modifiers are OR-ed, held keys unioned and mouse buttons OR-ed, while each source's relative motion, wheel and pan are passed through. The devices exist while at least one session is active. |
+| **Shared precision touchpad** | One Windows Precision Touchpad device is shared by all sessions. Raw multi-finger contacts from every source are merged using a private contact-ID range per source; the host OS handles cursor movement, taps, scrolling and multi-finger gestures. |
 | **Xbox GIP** | Xbox One / Series are exposed as vendor-class GIP devices, which Windows recognizes natively as XInput through `xboxgip.sys` + `xinputhid.sys` |
 
-### ⚡ Feedback, audio and status
+### Feedback, Audio & Status
 
 | Feature | Notes |
 |---------|-------|
@@ -111,9 +114,10 @@ The virtual device engine [GKMD](GKMD) (a submodule of this repository) is compi
 | **Adaptive triggers** | DualSense adaptive trigger effects are forwarded to the phone unchanged |
 | **HD rumble** | Switch Pro / Joy-Con HD rumble frequency and amplitude parameters (`HdRumble`) are delivered and synthesized locally on the phone |
 | **Audio** | DualSense speaker / voice-coil audio is sent as 48 kHz PCM (`AudioFrame`), while DS4 headset audio is downmixed to mono at 32 kHz; a test tone is available |
+| **Microphone uplink** | The phone microphone stream is resampled into the virtual controller's capture format (DS4 mono 16 kHz, DualSense stereo 48 kHz) and exposed as its USB microphone. Over BLE a compact 4 kHz 8-bit best-effort stream is forwarded. |
 | **Battery reporting** | Phone battery level and charging state are written into the virtual gamepad report, so software such as Steam can read them directly |
 
-### 🖥️ Desktop experience
+### Desktop Experience
 
 | Feature | Notes |
 |---------|-------|
@@ -122,6 +126,7 @@ The virtual device engine [GKMD](GKMD) (a submodule of this repository) is compi
 | **Tray resident** | Closing the window hides it to the tray instead of exiting; on Linux the StatusNotifier host is checked first, and without a host the app exits rather than hiding a window that could never be recovered |
 | **Single instance** | When the discovery port is already in use the app reports "GKME is already running" so two instances cannot fight over devices |
 | **Driver pre-install and repair** | The Windows installer installs the embedded usbip-win2 UDE driver and removes it on uninstall; if it goes missing or breaks at runtime the app prompts and repairs it from the embedded package. On Linux the kernel module is loaded with `modprobe vhci_hcd` directly or through `pkexec` |
+| **AOA runtime bundled** | Windows packages ship `libusb-1.0.dll` and `libwdi.dll` (x64) next to the executable; Linux AppImages bundle `libusb-1.0.so.0`, so AOA works without extra downloads. Builds fail if the runtime is missing. |
 | **Help menu** | The Help menu contains "About" and "Show log window" |
 | **About page** | Connection methods, open source projects, the full GPLv3 text, update check, and author / sponsor links |
 | **Update check** | Silently queries the GitHub Releases API every 3 days; when a new version exists it offers a download link and can be dismissed for that version (the About page can always check manually) |
@@ -129,29 +134,17 @@ The virtual device engine [GKMD](GKMD) (a submodule of this repository) is compi
 
 ---
 
-## How it works
+## Quick start
 
-1. After startup the desktop app listens on UDP `37284` and broadcasts with a `GKME|` prefix plus a device identifier; a phone that answers appears in the device list. USB discovery runs two paths at once: `adb devices` + `adb forward` for the ADB card, and a libusb enumeration of MTP phones for the AOA card. Bluetooth discovery scans BLE advertisements for the GKME service UUID, so a phone running Bluetooth → Connect GKME appears as a Bluetooth card without pairing, classic discoverability or a fixed 300-second window;
-2. Connecting establishes a session per transport: UDP for WiFi, the forwarded adb port or the AOA accessory bulk pair for USB, a BLE GATT byte stream (TX notify / RX write) with the same `[4-byte length][1-byte type][protobuf]` framing as USB for Bluetooth, and the same-origin WebSocket `/ws` for the web gamepad;
-3. The phone continuously uploads `GamepadInput` (buttons, sticks, triggers, touch, mouse, keyboard, orientation, battery) and the desktop app packs that input into the USB HID reports of the selected model;
-4. Reports go over USB/IP to the `usbip-win2` virtual host controller (Windows) or the kernel `vhci_hcd` (Linux), where devices are enumerated as a real USB device tree;
-5. Output reports issued by the system (rumble, light color, trigger effects, audio) are parsed into `Vibration`, `LedState`, `TriggerEffects`, `HdRumble`, `AudioFrame`, `TestTone` and similar messages and sent back to the phone to execute.
+### Install and run the app
 
-The protocol is defined in [`proto/gamepad_state.proto`](proto/gamepad_state.proto) and shared with the phone app and the web client; only the framing differs between WiFi, USB, Bluetooth and WebSocket.
+#### Windows
 
----
+1. Install and run GKME (it requests administrator rights, and the installer also installs the embedded usbip-win2 USB/IP driver and the AOA runtime);
+2. If installation or startup asks for a reboot, reboot before connecting; a missing or damaged driver can also be repaired in-app with "Install";
+3. Continue with [Connect a phone](#connect-a-phone), then choose a gamepad model on the device card and click **Connect**.
 
-## Getting started
-
-### Windows
-
-1. Install and run GKME (it requests administrator rights, and the installer also installs the USB/IP driver);
-2. Install [GKME](https://github.com/4zyz4/GKME) on the phone, start its service, and join the same LAN as the PC;
-3. The device card appears automatically — pick a gamepad model and click "Connect";
-4. If installation or startup asks for a reboot, reboot before connecting; a missing or damaged driver can also be repaired in-app with "Install";
-5. Launch a game and the gamepad is recognized.
-
-### Linux
+#### Linux
 
 ```bash
 sudo modprobe vhci_hcd        # attach the kernel USB/IP host controller once per boot
@@ -161,41 +154,54 @@ chmod +x GKME-*.AppImage
 
 When started as a normal user the AppImage re-executes itself through `pkexec` to gain root, so a desktop authorization prompt appears; afterwards the process has the privileges it needs and the tray icon still registers on the user session bus. Set `GKME_NO_ELEVATE=1` to skip elevation and only inspect the UI (no virtual gamepad can be created in that mode).
 
-### USB mode (ADB)
+### Connect a phone
 
-Connect the phone to the PC with a data cable and select USB mode on the phone. USB debugging must be enabled once:
+Start GKME on the phone and choose the matching mode. Recommended order:
 
-1. Open "Settings → About phone" and tap "Build number" seven times to unlock developer options;
-2. Go back to "Settings → System → Developer options" and enable "USB debugging";
-3. Plug in the cable and allow USB debugging from this computer on the phone.
+| Phone setup | Phone side | When to use |
+|---|---|---|
+| **USB (AOA)** | USB → AOA (default) → Start service | Recommended for a cable; no USB debugging or adb |
+| **WiFi LAN** | WiFi → Start service | No cable; phone and PC on the same LAN |
+| **Bluetooth (Connect GKME)** | Bluetooth → Connect GKME → Start service | No cable and no LAN; BLE |
+| **Web gamepad** | Any browser on the LAN | No app on the browser device; best for quick use |
+| **USB (ADB)** | USB → ADB → Start service | Fallback when AOA is unavailable or restricted |
 
-The desktop app automatically uses the adb bundled in `platform-tools`, so no separate Android SDK is required.
+#### USB connection: AOA (recommended)
 
-### USB mode (AOA)
-
-USB mode also offers Android Open Accessory, which needs neither USB debugging nor adb:
-
-1. On the phone, open GKME, choose **USB** as the connection method (the **AOA** chip under USB mode is selected by default), and tap **Start service**;
+1. On the phone, open GKME, choose **USB** as the connection method (the **AOA** chip is selected by default), and tap **Start service**;
 2. Keep the phone's USB mode on **File transfer (MTP)** so the computer can see it, then plug in the cable. Turning **USB debugging off** is the simplest setup, but it may stay on: the phone then re-enumerates as accessory + ADB (`2D01`) and on Windows may need one extra WinUSB binding;
-3. In the desktop app a card labelled **AOA** appears — connect it. If USB debugging is on, both an **AOA** and a **USB (ADB)** card can be listed for the same cable; only one transport can be live at a time, so pick the one matching the phone's chip.
+3. In the desktop app an **AOA** card appears — click **Connect**. If USB debugging is on, both an **AOA** and a **USB (ADB)** card can be listed for the same cable; only one transport can be live at a time, so pick the one matching the phone's chip.
 
-The host sends the standard AOA `GET_PROTOCOL → SEND_STRING → START` handshake, the phone re-enumerates as an accessory, and GKME keeps the same card (the USB port path is the identity). On Windows, if the WPD/MTP/ADB driver owns the phone, GKME offers to install a WinUSB driver for that phone through libwdi. On Linux no driver installation is needed: GKME runs as root (the AppImage elevates through `pkexec`) and libusb opens the phone through `/dev/bus/usb`; kernel drivers holding an interface (serial, network sharing, …) are detached automatically before claiming it and restored on release, and the AOA control handshake can proceed on EP0 even while a desktop MTP daemon still holds an interface. The AppImage bundles `libusb-1.0.so.0`; a plain publish folder needs the distribution's libusb runtime installed (Debian/Ubuntu `libusb-1.0-0`, Fedora `libusb1`, Arch `libusb`). When USB debugging is on, the adb server normally holds the phone's USB interface, so GKME pauses its ADB discovery and stops adb for the AOA handshake; the interface is freed, and ADB discovery resumes when the AOA session ends. GKME never changes the phone's USB debugging setting. AOA and ADB are alternative links on one cable: starting one disconnects the other, so after using AOA unplug and replug the cable to go back to MTP/file transfer. Driver installation is available on Windows x64 only.
+How it behaves:
+
+- The host sends the standard AOA `GET_PROTOCOL → SEND_STRING → START` handshake, the phone re-enumerates as an accessory, and GKME keeps the same card (the USB port path is the identity);
+- On Windows, if the WPD/MTP/ADB driver owns the phone, GKME offers to install a WinUSB driver for that phone through libwdi. Driver auto-installation is available on Windows x64 only;
+- On Linux, GKME runs as root (the AppImage elevates through `pkexec`) and libusb opens the phone through `/dev/bus/usb`; no driver installation or udev rule is needed. Kernel drivers holding an interface (serial, network sharing, etc.) are detached before claiming it and restored on release, and the AOA control handshake can proceed on EP0 even while a desktop MTP daemon holds an interface. The AppImage bundles `libusb-1.0.so.0`; a plain publish folder needs the distribution's libusb runtime installed (Debian/Ubuntu `libusb-1.0-0`, Fedora `libusb1`, Arch `libusb`);
+- When USB debugging is on, the adb server normally holds the phone's USB interface, so GKME pauses its ADB discovery and stops adb for the AOA handshake; the interface is freed and ADB discovery resumes when the AOA session ends. GKME never changes the phone's USB debugging setting;
+- AOA and ADB are alternative links on one cable: starting one disconnects the other, so after using AOA unplug and replug the cable to go back to MTP/file transfer.
 
 If the desktop reports `bulk OUT failed: LIBUSB_ERROR_TIMEOUT` and then no data, the phone-side app never opened the accessory: install the latest Android APK, open GKME and start USB mode **before** clicking the AOA card, and allow GKME to auto-start in the background on MIUI/HyperOS. The desktop deliberately waits for the phone's proactive `Hello` before sending `ServerHello`, so a missing app shows up immediately instead of stalling the USB endpoint.
 
-### Bluetooth mode (Connect GKME)
+#### WiFi LAN
 
-No cable or LAN is needed: the phone and the controlled device running GKME talk directly over BLE GATT (Windows and Linux with BlueZ), with rumble, LED, precision touchpad, and best-effort compact audio (40 ms IMA-ADPCM downlink: 8 kHz mono speaker + 2 kHz stereo voice coils, ~6.5 KB/s; 4 kHz 8-bit microphone uplink, ~4.5 KB/s; BLE input is batched and capped at 60 Hz):
+1. Connect the phone and PC to the same LAN;
+2. On the phone, open GKME, choose **WiFi** and tap **Start service**;
+3. The PC discovers the phone automatically and shows a device card. Pick a gamepad model and click **Connect**; you can also enter the phone IP manually in the main window;
+4. Reconnection is automatic after a drop.
+
+#### Bluetooth: Connect GKME
+
+No cable or LAN is needed: the phone and the controlled device running GKME talk directly over BLE GATT (Windows and Linux with BlueZ), with rumble, LED, precision touchpad and best-effort compact audio (40 ms IMA-ADPCM downlink: 8 kHz mono speaker + 2 kHz stereo voice coils, ~6.5 KB/s; 4 kHz 8-bit microphone uplink, ~4.5 KB/s; BLE input is batched and capped at 60 Hz):
 
 1. Open GKME on the phone, choose **Bluetooth** as the connection method, select **Connect GKME** under Bluetooth transport and tap **Start service**. No system discoverability prompt or pairing is needed; the phone advertises a connectable BLE GKME GATT service;
 2. The controlled device discovers the phone automatically and shows a **Bluetooth** card in the device list. Click **Connect** directly;
 3. If connecting fails, make sure the phone is still running GKME in Bluetooth → Connect GKME mode, is within Bluetooth range, and BlueZ is running on Linux.
 
-### Web gamepad
+#### Web gamepad
 
-After the desktop app starts, the main window shows a "Web gamepad" card with a selectable network interface, an address such as `http://192.168.x.x:37285/` and a QR code. With the phone on the same LAN, open that address in the phone browser (or scan the code) and the browser becomes a gamepad: the page reports input over `/ws` and receives rumble, light color and other feedback, with no app to install.
+After the desktop app starts, the main window shows a "Web gamepad" card with a selectable network interface, an address such as `http://192.168.x.x:37285/` and a QR code. With the phone on the same LAN, open that address in the phone browser (or scan the code) and the browser becomes a gamepad: the page reports input over `/ws` and receives rumble, light color and other feedback, with no app to install. See [GKME-Web](https://github.com/4zyz4/GKME-Web) for the browser controller's layout editor and macros.
 
-### Web gamepad HTTPS (required for motion)
+#### Web gamepad HTTPS (required for motion)
 
 Browsers only expose `DeviceMotion` in a **secure context** (`https://` or `localhost`), so motion support requires the page to be served over HTTPS; an HTTPS page can only open `wss://` connections, which is why the certificate belongs on the desktop side so the page and `/ws` remain same-origin.
 
@@ -216,6 +222,29 @@ Notes:
 - The port is fixed at `37285`, so existing Windows firewall rules keep applying.
 - With HTTPS enabled, the old `http://` address redirects with a 302 to `https://` (the browser then shows the certificate warning) instead of returning `ERR_EMPTY_RESPONSE`.
 - The self-signed certificate only covers the local IPv4 addresses present **at startup**; after switching networks or receiving a new DHCP lease, restart GKME once so the certificate catches up.
+
+#### USB connection: ADB (fallback)
+
+Use ADB when AOA is unavailable or restricted. Connect the phone to the PC with a data cable, select **ADB** under USB mode on the phone, and enable USB debugging once:
+
+1. Open "Settings → About phone" and tap "Build number" seven times to unlock developer options;
+2. Go back to "Settings → System → Developer options" and enable "USB debugging";
+3. Plug in the cable and allow USB debugging from this computer on the phone;
+4. In GKME tap **Start service**; the desktop app shows a USB (ADB) card — click **Connect**.
+
+The desktop app automatically falls back to the adb bundled in `platform-tools`, so no separate Android SDK is required.
+
+---
+
+## How it works
+
+1. After startup the desktop app listens on UDP `37284` and broadcasts with a `GKME|` prefix plus a device identifier; a phone that answers appears in the device list. USB discovery runs two paths at once: a libusb enumeration of MTP phones for the **AOA** card (recommended), and `adb devices` + `adb forward` for the **ADB** fallback card. Bluetooth discovery scans BLE advertisements for the GKME service UUID, so a phone running Bluetooth → Connect GKME appears as a Bluetooth card without pairing, classic discoverability or a fixed 300-second window;
+2. Connecting establishes a session per transport: UDP for WiFi, the AOA accessory bulk pair or the forwarded adb port for USB, a BLE GATT byte stream (TX notify / RX write) with the same `[4-byte length][1-byte type][protobuf]` framing as USB for Bluetooth, and the same-origin WebSocket `/ws` for the web gamepad;
+3. The phone continuously uploads `GamepadInput` (buttons, sticks, triggers, touch, mouse, keyboard, orientation, battery) and the desktop app packs that input into the USB HID reports of the selected model. Gamepads stay per session, while one shared virtual keyboard/mouse pair and one shared precision touchpad merge input from all sessions in `VirtualHidHub`;
+4. Reports go over USB/IP to the `usbip-win2` virtual host controller (Windows) or the kernel `vhci_hcd` (Linux), where devices are enumerated as a real USB device tree;
+5. Output reports issued by the system (rumble, light color, trigger effects, audio) are parsed into `Vibration`, `LedState`, `TriggerEffects`, `HdRumble`, `AudioFrame`, `TestTone` and similar messages and sent back to the phone to execute.
+
+The protocol is defined in [`proto/gamepad_state.proto`](proto/gamepad_state.proto) and shared with the phone app and the web client; only the framing differs between WiFi, USB, Bluetooth and WebSocket.
 
 ---
 
@@ -317,7 +346,7 @@ To update, extract `platform-tools-latest-windows.zip` / `platform-tools-latest-
 | Windows | Windows 10 / 11, x64 or ARM64; administrator rights to run |
 | Linux | Mainline kernel (4.x+) providing `vhci_hcd`; root rights to run |
 | Runtime | No .NET installation (self-contained NativeAOT single file) |
-| Phone app | Android 8.0 (API 26) or later; USB debugging for USB (ADB) mode, phone-side GKME USB (AOA) service for AOA mode; BLE (with peripheral/advertising support) and phone-side GKME Bluetooth → Connect GKME service for Bluetooth mode (Windows or Linux with BlueZ) |
+| Phone app | Android 8.0 (API 26) or later; USB (AOA) is the default and needs no USB debugging, while USB (ADB) fallback requires USB debugging; BLE (with peripheral/advertising support) and phone-side GKME Bluetooth → Connect GKME service for Bluetooth mode (Windows or Linux with BlueZ) |
 | Web gamepad | A modern mobile browser with WebSocket and ES Modules, on the same LAN as the PC |
 | Build | .NET 10 SDK + C/C++ toolchain; the Windows installer needs Inno Setup 7 |
 
@@ -342,20 +371,25 @@ GKME-Windows/
 ├── app.manifest                # requests administrator rights (version generated at build time)
 ├── linker.xml                  # NativeAOT trimming configuration
 ├── Core/
-│   ├── NetworkService.cs       # device discovery, session orchestration, UDP / ADB transport
-│   ├── GamepadSession.cs       # one session: input → virtual gamepad + downlink feedback
+│   ├── NetworkService.cs       # device discovery, session orchestration and the shared HID hub
+│   ├── GamepadSession.cs       # one session: input -> virtual gamepad + downlink feedback + microphone uplink
+│   ├── VirtualHidHub.cs        # shared virtual keyboard/mouse and precision touchpad across sessions
+│   ├── VirtualKeyboardMouse.cs # virtual USB HID keyboard and mouse
+│   ├── VirtualPrecisionTouchpad.cs # virtual Windows Precision Touchpad device
 │   ├── Personas/               # DS4 / DualSense / Xbox / Switch reports and personas
-│   ├── Transport/              # UDP, USB (adb forward), WebSocket transports
-│   ├── Downlink/               # rumble, LED, trigger, HD rumble and audio downlink
-│   └── Usb/                    # adb management and USB connections
+│   ├── Transport/              # UDP, ADB, AOA, Bluetooth BLE and WebSocket transports
+│   ├── Downlink/               # rumble, LED, trigger, HD rumble, audio downlink and microphone uplink
+│   ├── Bluetooth/              # BLE scanning, GATT client and Linux BlueZ backend
+│   └── Usb/                    # adb management and USB AOA (libusb / WinUSB) connections
 ├── Ui/                         # main window, device cards, about / log / license / sponsor dialogs
 ├── Web/                        # embedded HTTP + WebSocket static hosting and browser bridge
 ├── proto/gamepad_state.proto   # protocol shared with the phone app and the web client
 ├── Localization/               # UI strings and system language detection for six languages
 ├── Assets/                     # icons, full GPLv3 text, CJK fallback font
 ├── Install/                    # Windows installer and Linux AppImage build scripts
-├── platform-tools/             # bundled adb (windows / linux)
-└── ThirdParty/AppImage/        # AppImage type-2 runtime
+├── platform-tools/             # bundled adb fallback (windows / linux)
+├── ThirdParty/                 # AppImage type-2 runtime, libusb and libwdi
+└── docs/screenshots/           # README screenshots
 ```
 
 ---
