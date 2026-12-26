@@ -43,7 +43,7 @@ public sealed class AoaSessionTransport : ISessionTransport
         lock (_sync) conn = _conn;
         return conn == null
             ? Task.CompletedTask
-            : conn.SendAsync(NetworkService.TypeServerToClient, message.ToByteArray());
+            : conn.SendAsync(NetworkService.TypeServerToClient, message);
     }
 
     public async Task<bool> AttachAsync(GamepadSession session, CancellationToken cancellationToken = default)

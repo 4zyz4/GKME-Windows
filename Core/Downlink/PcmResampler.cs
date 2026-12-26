@@ -44,6 +44,23 @@ internal static class PcmResampler
         ReadOnlySpan<byte> src, int sourceSampleRate,
         int targetSampleRate, PcmSourceLayout layout)
     {
+        byte[]? buffer = null;
+        int length = ResampleInto(src, sourceSampleRate, targetSampleRate, layout, ref buffer);
+        if (length == 0 || buffer == null) return Array.Empty<byte>();
+        if (buffer.Length == length) return buffer;
+        var exact = new byte[length];
+        Buffer.BlockCopy(buffer, 0, exact, 0, length);
+        return exact;
+    }
+
+    /// <summary>Same conversion as <see cref="Resample"/> but reuses
+    /// <paramref name="buffer"/> when it is already large enough, so a steady
+    /// audio stream does not allocate a new PCM array for every window. Returns
+    /// the number of valid bytes written at the start of the buffer.</summary>
+    public static int ResampleInto(
+        ReadOnlySpan<byte> src, int sourceSampleRate,
+        int targetSampleRate, PcmSourceLayout layout, ref byte[]? buffer)
+    {
         int srcChannels = SourceChannels(layout);
         int srcBytesPerFrame = srcChannels * BytesPerSample;
         int srcNumSamples = src.Length / srcBytesPerFrame;
@@ -51,7 +68,10 @@ internal static class PcmResampler
         double ratio = (double)targetSampleRate / sourceSampleRate;
         int dstNumSamples = (int)(srcNumSamples * ratio);
         int dstBytesPerFrame = OutputChannels * BytesPerSample;
-        var dst = new byte[dstNumSamples * dstBytesPerFrame];
+        int dstLength = dstNumSamples * dstBytesPerFrame;
+        if (dstLength == 0) return 0;
+        if (buffer == null || buffer.Length < dstLength) buffer = new byte[dstLength];
+        byte[] dst = buffer;
 
         Span<short> frame = stackalloc short[8];
         for (int s = 0; s < dstNumSamples; s++)
@@ -85,7 +105,7 @@ internal static class PcmResampler
                 WriteSample(dst, dstOff, 3, frame[3]); // right voice coil
             }
         }
-        return dst;
+        return dstLength;
     }
 
     /// <summary>True when every 16-bit sample is within a few LSB of zero. A game

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.IO;
 using System.Net;
 using System.Net.WebSockets;
@@ -57,7 +58,7 @@ internal sealed class BrowserBridge : IBrowserSocketHandler
         var sendLock = new SemaphoreSlim(1, 1);
 
         Task SendToBrowser(IMessage msg) =>
-            SendFrameAsync(ws, sendLock, NetworkService.TypeServerToClient, msg.ToByteArray());
+            SendFrameAsync(ws, sendLock, NetworkService.TypeServerToClient, msg);
 
         var session = await _service.ConnectWebAsync(device, SendToBrowser);
 
@@ -69,14 +70,15 @@ internal sealed class BrowserBridge : IBrowserSocketHandler
 
         try
         {
-            using var acc = new MemoryStream();
+            using var acc = new MemoryStream(4096);
             var buf = new byte[65536];
+            var receiveSegment = new ArraySegment<byte>(buf);
             while (ws.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
             {
                 WebSocketReceiveResult result;
                 try
                 {
-                    result = await ws.ReceiveAsync(new ArraySegment<byte>(buf), cancellationToken);
+                    result = await ws.ReceiveAsync(receiveSegment, cancellationToken);
                 }
                 catch (OperationCanceledException) { break; }
                 catch (WebSocketException) { break; }
@@ -87,9 +89,13 @@ internal sealed class BrowserBridge : IBrowserSocketHandler
                 acc.Write(buf, 0, result.Count);
                 if (!result.EndOfMessage) continue;
 
-                var frame = acc.ToArray();
+                int frameLength = (int)acc.Length;
+                byte[] backing = acc.GetBuffer();
                 acc.SetLength(0);
-                if (!BrowserWire.TryDecode(frame, out var type, out var payload)) continue;
+                if (frameLength < 1) continue;
+                if (!BrowserWire.TryDecodeView(
+                        backing.AsSpan(0, frameLength), out var type, out var payload))
+                    continue;
 
                 try
                 {
@@ -141,21 +147,31 @@ internal sealed class BrowserBridge : IBrowserSocketHandler
         };
     }
 
-    private static async Task SendFrameAsync(WebSocket ws, SemaphoreSlim sendLock, byte type, byte[] payload)
+    private static async Task SendFrameAsync(WebSocket ws, SemaphoreSlim sendLock, byte type, IMessage msg)
     {
         if (ws.State != WebSocketState.Open) return;
-        var frame = BrowserWire.Encode(type, payload);
+        byte[] frame;
+        int length;
+        try { frame = ProtoFrame.RentDatagram(type, msg, out length); }
+        catch { return; }
 
-        await sendLock.WaitAsync();
         try
         {
-            if (ws.State == WebSocketState.Open)
-                await ws.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, CancellationToken.None);
+            await sendLock.WaitAsync();
+            try
+            {
+                if (ws.State == WebSocketState.Open)
+                    await ws.SendAsync(new ArraySegment<byte>(frame, 0, length), WebSocketMessageType.Binary, true, CancellationToken.None);
+            }
+            catch { }
+            finally
+            {
+                sendLock.Release();
+            }
         }
-        catch { }
         finally
         {
-            sendLock.Release();
+            ArrayPool<byte>.Shared.Return(frame);
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -19,13 +20,15 @@ namespace GKME.Core;
 public class NetworkService : IDisposable
 {
     public const int Port = 37284;
-    private const string BroadcastPrefix = "GKME|";
 
     public const byte TypeClientToServer = 0x00;
     public const byte TypeServerToClient = 0x01;
     public const byte TypeGamepadInput = 0x02;
 
     private readonly ConcurrentDictionary<string, DiscoveredDevice> _discovered = new();
+    // Routing cache for inbound UDP packets: keyed by the phone's source
+    // address so the 1 kHz input path needs no per-packet "ip:port" string.
+    private readonly ConcurrentDictionary<IPAddress, GamepadSession> _udpSessions = new();
     private readonly GKContext _gkContext = new();
     // The one virtual keyboard/mouse pair and precision touchpad shared by all
     // connected phones. Sessions register a source and the hub merges them.
@@ -85,7 +88,11 @@ public class NetworkService : IDisposable
 
         _intake = new SessionIntake(CreateSession, () => RebootRequired);
         _intake.SessionStarted += s => OnSessionStarted?.Invoke(s);
-        _intake.SessionEnded += s => OnSessionEnded?.Invoke(s);
+        _intake.SessionEnded += s =>
+        {
+            DropUdpSessionCache(s);
+            OnSessionEnded?.Invoke(s);
+        };
         // A browser client has no broadcast that can expire, so its card is
         // dropped when its session ends. Ordered after the forward above so
         // listeners see the session gone (and the endpoint free) before the
@@ -144,8 +151,8 @@ public class NetworkService : IDisposable
     private sealed class SendItem
     {
         public required IPEndPoint Endpoint;
-        public required byte Type;
-        public required byte[] Payload;
+        public required byte[] Buffer;
+        public required int Length;
     }
 
     public bool InitializeHidMaestro()
@@ -304,8 +311,35 @@ public class NetworkService : IDisposable
     /// startup so a view model that subscribes later still sees it.</summary>
     public bool UsbipInstallRequired { get; private set; }
 
-    private static string GetSessionKey(IPEndPoint remoteEp) =>
-        DeviceIdentity.NetworkEndpointId(remoteEp.Address, Port);
+    private static string GetSessionKey(IPAddress address) =>
+        DeviceIdentity.NetworkEndpointId(address, Port);
+
+    private GamepadSession? FindUdpSession(IPAddress address)
+    {
+        if (_udpSessions.TryGetValue(address, out var cached))
+        {
+            if (cached.IsConnected) return cached;
+            ((ICollection<KeyValuePair<IPAddress, GamepadSession>>)_udpSessions)
+                .Remove(new KeyValuePair<IPAddress, GamepadSession>(address, cached));
+        }
+
+        var key = GetSessionKey(address);
+        if (_intake.TryGet(key, out var session) && session.IsConnected
+            && !session.Device.IsUsb && !session.Device.IsAoa && !session.Device.IsWeb)
+        {
+            _udpSessions[address] = session;
+            return session;
+        }
+        return null;
+    }
+
+    private void DropUdpSessionCache(GamepadSession session)
+    {
+        var device = session.Device;
+        if (device.IsUsb || device.IsAoa || device.IsWeb) return;
+        ((ICollection<KeyValuePair<IPAddress, GamepadSession>>)_udpSessions)
+            .Remove(new KeyValuePair<IPAddress, GamepadSession>(device.IpAddress, session));
+    }
 
     internal static ServerToClient BuildServerHello() => new()
     {
@@ -615,40 +649,51 @@ public class NetworkService : IDisposable
     /// <summary>收包线程：recv UDP → 解析 → 直接调用 session 上报，无队列。</summary>
     private void RecvLoop()
     {
-        var buf = new byte[65535];
+        var socket = _udpClient!.Client;
+        var buf = new byte[65536];
+        EndPoint remoteEp = new IPEndPoint(IPAddress.Any, 0);
         while (!_stopped)
         {
             try
             {
-                IPEndPoint remoteEp = new(IPAddress.Any, 0);
-                var data = _udpClient!.Receive(ref remoteEp);
-                if (data.Length == 0) continue;
+                int count = socket.ReceiveFrom(buf, 0, buf.Length, SocketFlags.None, ref remoteEp);
+                if (count <= 0 || remoteEp is not IPEndPoint remote) continue;
 
-                // Plain-text discovery broadcast from phone
-                var text = Encoding.UTF8.GetString(data);
-                if (text.StartsWith(BroadcastPrefix))
+                var packet = buf.AsSpan(0, count);
+                // Plain-text discovery broadcast from phone. Check the ASCII
+                // prefix in place instead of decoding every binary packet.
+                if (packet.StartsWith("GKME|"u8))
                 {
-                    HandleDiscovery(new IPEndPoint(remoteEp.Address, Port), text);
+                    HandleDiscovery(remote.Address, Encoding.UTF8.GetString(packet));
                     continue;
                 }
 
-                var type = data[0];
-                var payload = data.Skip(1).ToArray();
+                byte type = packet[0];
+                if (type != TypeClientToServer && type != TypeGamepadInput) continue;
+                var session = FindUdpSession(remote.Address);
+                if (session == null) continue;
 
+                var payload = packet[1..];
                 switch (type)
                 {
                     case TypeClientToServer:
-                        RouteClientToServer(new IPEndPoint(remoteEp.Address, Port), payload);
+                        RouteClientToServer(session, payload);
                         break;
                     case TypeGamepadInput:
-                        RouteGamepadInput(new IPEndPoint(remoteEp.Address, Port), payload);
+                        RouteGamepadInput(session, payload);
                         break;
                 }
             }
-            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.TimedOut)
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.TimedOut
+                || ex.SocketErrorCode == SocketError.WouldBlock)
             {
                 // ReceiveTimeout fired — loop back and check _stopped
                 continue;
+            }
+            catch (SocketException)
+            {
+                if (_stopped) break;
+                Thread.Sleep(100);
             }
             catch (ObjectDisposedException)
             {
@@ -657,6 +702,7 @@ public class NetworkService : IDisposable
             catch (OperationCanceledException) { break; }
             catch
             {
+                if (_stopped) break;
                 Thread.Sleep(100);
             }
         }
@@ -706,13 +752,15 @@ public class NetworkService : IDisposable
         {
             try
             {
-                var data = new byte[1 + item.Payload.Length];
-                data[0] = item.Type;
-                Buffer.BlockCopy(item.Payload, 0, data, 1, item.Payload.Length);
-                try { _udpClient!.Send(data, data.Length, item.Endpoint); }
-                catch { }
+                var socket = _udpClient?.Client;
+                if (socket != null)
+                    socket.SendTo(item.Buffer, 0, item.Length, SocketFlags.None, item.Endpoint);
             }
             catch { }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(item.Buffer);
+            }
         }
     }
 
@@ -723,21 +771,20 @@ public class NetworkService : IDisposable
         _sendEvent.Set();
     }
 
-    private void HandleDiscovery(IPEndPoint remoteEp, string msg)
+    private void HandleDiscovery(IPAddress address, string msg)
     {
         // Broadcast format: "GKME|<device name>|<MAC>"
         var parts = msg.Split('|', 3);
         var deviceName = parts.Length > 1 ? parts[1].Trim() : "";
         var mac = parts.Length > 2 ? parts[2].Trim() : "";
 
-        var phoneEp = new IPEndPoint(remoteEp.Address, Port);
-        var key = GetSessionKey(remoteEp);
+        var key = GetSessionKey(address);
 
         var device = _discovered.GetOrAdd(key, _ => new DiscoveredDevice
         {
             DeviceName = deviceName,
             MacAddress = mac,
-            IpAddress = phoneEp.Address,
+            IpAddress = address,
             Port = Port,
         });
         device.DeviceName = deviceName;
@@ -746,42 +793,33 @@ public class NetworkService : IDisposable
 
         // Phone restarted its broadcast — send ServerHello so the phone can
         // resume the handshake even if it hasn't sent a Hello yet.
-        if (_intake.Contains(key))
+        if (FindUdpSession(address) != null)
         {
-            EnqueueSend(phoneEp, TypeServerToClient, BuildServerHello());
+            EnqueueSend(new IPEndPoint(address, Port), TypeServerToClient, BuildServerHello());
         }
 
         OnDeviceDiscovered?.Invoke(device);
     }
 
-    private void RouteClientToServer(IPEndPoint remoteEp, byte[] payload)
+    private void RouteClientToServer(GamepadSession session, ReadOnlySpan<byte> payload)
     {
-        var key = GetSessionKey(remoteEp);
         try
         {
             var cts = ClientToServer.Parser.ParseFrom(payload);
-            if (_intake.TryGet(key, out var session))
-            {
-                session.HandleClientToServer(cts);
-            }
+            session.HandleClientToServer(cts);
             // 无 session 时不自动创建虚拟手柄：PC 端只能通过用户手动点"连接"建立，
             // 否则手机 app 一打开、广播 Hello，就会在用户未选择的情况下冒出虚拟手柄。
         }
         catch { }
     }
 
-    private void RouteGamepadInput(IPEndPoint remoteEp, byte[] payload)
+    private void RouteGamepadInput(GamepadSession session, ReadOnlySpan<byte> payload)
     {
         try
         {
             var input = GamepadInput.Parser.ParseFrom(payload);
-            var key = GetSessionKey(remoteEp);
-
-            if (_intake.TryGet(key, out var session))
-            {
-                // 直接上报，无队列
-                session.ReportGamepadInput(input);
-            }
+            // 直接上报，无队列
+            session.ReportGamepadInput(input);
         }
         catch { }
     }
@@ -790,9 +828,11 @@ public class NetworkService : IDisposable
     private void EnqueueSend(IPEndPoint ep, byte type, IMessage msg)
     {
         if (_disposed) return;
-        var payload = msg.ToByteArray();
-        var item = new SendItem { Endpoint = ep, Type = type, Payload = payload };
-        _sendQueue.Enqueue(item);
+        byte[] frame;
+        int length;
+        try { frame = ProtoFrame.RentDatagram(type, msg, out length); }
+        catch { return; }
+        _sendQueue.Enqueue(new SendItem { Endpoint = ep, Buffer = frame, Length = length });
         _sendEvent.Set();
     }
 
@@ -988,10 +1028,11 @@ public class NetworkService : IDisposable
         });
     }
 
-    public async Task SendToPhoneAsync(IPEndPoint ep, byte type, IMessage msg)
+    public Task SendToPhoneAsync(IPEndPoint ep, byte type, IMessage msg)
     {
-        if (_disposed) return;
+        if (_disposed) return Task.CompletedTask;
         EnqueueSend(ep, type, msg);
+        return Task.CompletedTask;
     }
 
     public async Task SendDisconnectAsync(DiscoveredDevice device)

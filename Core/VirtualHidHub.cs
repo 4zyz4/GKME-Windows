@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using GamepadEmu.Protocol;
 using GKMD;
 using GKMD.Internal.Usbip;
@@ -54,6 +55,7 @@ public sealed class VirtualHidHub : IDisposable
     // per-frame merge does not allocate on the input hot path.
     private readonly List<uint> _mergeKeys = new();
     private readonly HashSet<uint> _mergeSeen = new();
+    private readonly List<GKTouchContact> _mergedContacts = new();
 
     private VirtualKeyboardMouse? _kbMouse;
     private bool _kbMouseCreating;
@@ -105,6 +107,7 @@ public sealed class VirtualHidHub : IDisposable
             // keyboard or mouse: such a source's contacts are simply not
             // reported rather than colliding with another phone's ids.
             source.ContactIdBase = slot >= 0 ? slot * ContactIdStride : -1;
+            source.Hub = this;
             _sources.Add(source);
         }
         return source;
@@ -127,7 +130,7 @@ public sealed class VirtualHidHub : IDisposable
         if (source == null) return;
         lock (_lock)
         {
-            if (_disposed || source.Released || !_sources.Contains(source)) return;
+            if (_disposed || source.Released || !ReferenceEquals(source.Hub, this)) return;
             source.ClearState();
             ApplyKeyboardLocked();
             ApplyMouseButtonsLocked();
@@ -145,7 +148,9 @@ public sealed class VirtualHidHub : IDisposable
         VirtualPrecisionTouchpad? touchpad = null;
         lock (_lock)
         {
-            if (_disposed || !_sources.Remove(source)) return;
+            if (_disposed || source.Released || !ReferenceEquals(source.Hub, this)) return;
+            _sources.Remove(source);
+            source.Hub = null;
             source.Released = true;
             source.ClearState();
 
@@ -175,15 +180,29 @@ public sealed class VirtualHidHub : IDisposable
         bool create = false;
         lock (_lock)
         {
-            if (_disposed || source.Released || !_sources.Contains(source)) return;
-            source.KeyboardModifiers = modifiers;
-            source.Keys.Clear();
-            if (keys != null)
+            if (_disposed || source.Released || !ReferenceEquals(source.Hub, this)) return;
+
+            // Most input frames repeat the same held-key set; skip rebuilding
+            // the merged keyboard report unless this source's state changed.
+            bool changed = source.KeyboardModifiers != modifiers
+                || !KeyboardStateMatches(source.Keys, keys);
+
+            if (!changed)
             {
-                for (int i = 0; i < keys.Count; i++) source.Keys.Add(keys[i]);
+                if (_kbMouse != null) return;
+                create = true;
             }
-            if (_kbMouse != null) ApplyKeyboardLocked();
-            else create = true;
+            else
+            {
+                source.KeyboardModifiers = modifiers;
+                source.Keys.Clear();
+                if (keys != null)
+                {
+                    for (int i = 0; i < keys.Count; i++) source.Keys.Add(keys[i]);
+                }
+                if (_kbMouse != null) ApplyKeyboardLocked();
+                else create = true;
+            }
         }
         if (create) EnsureKeyboardMouse();
     }
@@ -193,7 +212,7 @@ public sealed class VirtualHidHub : IDisposable
         bool create = false;
         lock (_lock)
         {
-            if (_disposed || source.Released || !_sources.Contains(source)) return;
+            if (_disposed || source.Released || !ReferenceEquals(source.Hub, this)) return;
             source.MouseButtons = buttons;
             if (_kbMouse is { } kbMouse)
             {
@@ -212,12 +231,33 @@ public sealed class VirtualHidHub : IDisposable
         bool create = false;
         lock (_lock)
         {
-            if (_disposed || source.Released || !_sources.Contains(source)) return;
+            if (_disposed || source.Released || !ReferenceEquals(source.Hub, this)) return;
             source.TouchpadFrame = frame;
             if (_touchpad != null) ApplyTouchpadLocked();
             else create = true;
         }
         if (create) EnsurePrecisionTouchpad();
+    }
+
+    /// <summary>Exact set equality between the held-key set and one frame's key
+    /// list. Handles a repeated key in the list without allocating; the lists
+    /// are tiny (at most six keys on a boot keyboard).</summary>
+    private static bool KeyboardStateMatches(HashSet<uint> held, IReadOnlyList<uint>? keys)
+    {
+        int count = keys?.Count ?? 0;
+        if (held.Count != count) return false;
+        if (keys == null) return true;
+
+        for (int i = 0; i < count; i++)
+        {
+            uint key = keys[i];
+            if (!held.Contains(key)) return false;
+            for (int j = 0; j < i; j++)
+            {
+                if (keys[j] == key) return false;
+            }
+        }
+        return true;
     }
 
     private void ApplyKeyboardLocked()
@@ -256,7 +296,7 @@ public sealed class VirtualHidHub : IDisposable
         var touchpad = _touchpad;
         if (touchpad == null) return;
 
-        var merged = new PrecisionTouchpad();
+        _mergedContacts.Clear();
         uint buttons = 0;
         foreach (var source in _sources)
         {
@@ -265,19 +305,20 @@ public sealed class VirtualHidHub : IDisposable
             buttons |= frame.Buttons;
             int baseId = source.ContactIdBase;
             if (baseId < 0) continue;
-            foreach (var contact in frame.Contacts)
+            var contacts = frame.Contacts;
+            for (int i = 0; i < contacts.Count; i++)
             {
+                var contact = contacts[i];
                 int local = (int)(contact.Id & (ContactIdStride - 1));
-                merged.Contacts.Add(new PrecisionTouchpadContact
+                _mergedContacts.Add(new GKTouchContact
                 {
-                    Id = (uint)(baseId + local),
-                    X = contact.X,
-                    Y = contact.Y,
+                    Id = baseId + local,
+                    X = (int)contact.X,
+                    Y = (int)contact.Y,
                 });
             }
         }
-        merged.Buttons = buttons;
-        touchpad.Submit(merged);
+        touchpad.Submit(buttons, CollectionsMarshal.AsSpan(_mergedContacts));
     }
 
     private Task ScheduleTeardownLocked(VirtualKeyboardMouse? kbMouse, VirtualPrecisionTouchpad? touchpad)
@@ -476,6 +517,7 @@ public sealed class VirtualHidHub : IDisposable
             foreach (var source in _sources)
             {
                 source.Released = true;
+                source.Hub = null;
                 source.ClearState();
             }
             _sources.Clear();
@@ -511,6 +553,7 @@ public sealed class VirtualHidSource
     internal PrecisionTouchpad? TouchpadFrame;
     internal int ContactIdBase;
     internal bool Released;
+    internal VirtualHidHub? Hub;
 
     internal void ClearState()
     {

@@ -33,20 +33,30 @@ public static class BrowserWire
         return frame;
     }
 
+    /// <summary>Splits a binary frame received from the browser without
+    /// copying the payload. Returns false for an empty frame, which carries no
+    /// type byte.</summary>
+    public static bool TryDecodeView(ReadOnlySpan<byte> frame, out byte type, out ReadOnlySpan<byte> payload)
+    {
+        type = 0;
+        payload = default;
+        if (frame.Length < 1) return false;
+
+        type = frame[0];
+        payload = frame.Length > 1 ? frame[1..] : ReadOnlySpan<byte>.Empty;
+        return true;
+    }
+
     /// <summary>Splits a binary frame received from the browser. Returns false
     /// for an empty frame, which carries no type byte.</summary>
     public static bool TryDecode(ReadOnlySpan<byte> frame, out byte type, out byte[] payload)
     {
-        type = 0;
-        payload = Array.Empty<byte>();
-        if (frame.Length < 1) return false;
-
-        type = frame[0];
-        if (frame.Length > 1)
+        if (!TryDecodeView(frame, out type, out var view))
         {
-            payload = new byte[frame.Length - 1];
-            frame[1..].CopyTo(payload);
+            payload = Array.Empty<byte>();
+            return false;
         }
+        payload = view.Length == 0 ? Array.Empty<byte>() : view.ToArray();
         return true;
     }
 }

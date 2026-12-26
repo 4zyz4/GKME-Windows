@@ -1,5 +1,4 @@
 using GKMD;
-using GamepadEmu.Protocol;
 
 namespace GKME.Core;
 
@@ -24,8 +23,11 @@ internal sealed class VirtualPrecisionTouchpad : IDisposable
 
     private readonly object _lock = new();
     private readonly GKController _controller;
+    // Reused per-frame buffers: the merge/pack path runs on every input frame.
+    private readonly GKTouchContact[] _contacts = new GKTouchContact[MaxContacts];
+    private readonly GKTouchContact[] _lastContacts = new GKTouchContact[MaxContacts];
 
-    private GKTouchContact[] _lastContacts = Array.Empty<GKTouchContact>();
+    private int _lastCount;
     private uint _lastButtons;
     private bool _hasSubmitted;
     private bool _disposed;
@@ -41,38 +43,46 @@ internal sealed class VirtualPrecisionTouchpad : IDisposable
     /// <summary>The live controller (for teardown bookkeeping).</summary>
     public GKController Controller => _controller;
 
-    /// <summary>Push one full precision-touchpad frame. Contacts not listed are
-    /// lifted. <paramref name="buttons"/> is the touchpad button mask (bit 0 =
-    /// left); the descriptor only declares Button 1.</summary>
-    public void Submit(PrecisionTouchpad frame)
+    /// <summary>Push one merged precision-touchpad frame. Contacts not listed
+    /// are lifted. <paramref name="buttonsRaw"/> is the touchpad button mask
+    /// (bit 0 = left); the descriptor only declares Button 1.</summary>
+    public void Submit(uint buttonsRaw, ReadOnlySpan<GKTouchContact> contacts)
     {
         lock (_lock)
         {
             if (_disposed) return;
 
-            var contacts = new List<GKTouchContact>(MaxContacts);
-            var seen = new HashSet<int>();
-            foreach (var c in frame.Contacts)
+            int count = 0;
+            for (int i = 0; i < contacts.Length && count < MaxContacts; i++)
             {
-                if (contacts.Count == MaxContacts) break;
-                int id = (int)(c.Id & 0xFF);
-                if (!seen.Add(id)) continue;
-                contacts.Add(new GKTouchContact
+                var c = contacts[i];
+                int id = c.Id & 0xFF;
+                bool duplicate = false;
+                for (int j = 0; j < count; j++)
+                {
+                    if ((_contacts[j].Id & 0xFF) == id)
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (duplicate) continue;
+                _contacts[count++] = new GKTouchContact
                 {
                     Id = id,
-                    X = Math.Clamp((int)c.X, 0, LogicalMax),
-                    Y = Math.Clamp((int)c.Y, 0, LogicalMax),
-                });
+                    X = Math.Clamp(c.X, 0, LogicalMax),
+                    Y = Math.Clamp(c.Y, 0, LogicalMax),
+                };
             }
 
-            uint buttons = frame.Buttons & 0x1F;
-            var packed = contacts.ToArray();
-            if (_hasSubmitted && buttons == _lastButtons && ContactsEqual(packed, _lastContacts))
+            uint buttons = buttonsRaw & 0x1F;
+            if (_hasSubmitted && buttons == _lastButtons
+                && ContactsEqual(_contacts.AsSpan(0, count), _lastContacts.AsSpan(0, _lastCount)))
                 return;
 
             try
             {
-                _controller.SubmitTouch(packed, (GKMouseButtons)buttons);
+                _controller.SubmitTouch(_contacts.AsSpan(0, count), (GKMouseButtons)buttons);
             }
             catch (ObjectDisposedException)
             {
@@ -83,7 +93,8 @@ internal sealed class VirtualPrecisionTouchpad : IDisposable
                 return;
             }
 
-            _lastContacts = packed;
+            _contacts.AsSpan(0, count).CopyTo(_lastContacts.AsSpan(0, count));
+            _lastCount = count;
             _lastButtons = buttons;
             _hasSubmitted = true;
         }
@@ -99,13 +110,13 @@ internal sealed class VirtualPrecisionTouchpad : IDisposable
             {
                 try { _controller.SubmitTouch(ReadOnlySpan<GKTouchContact>.Empty, GKMouseButtons.None); }
                 catch { }
-                _lastContacts = Array.Empty<GKTouchContact>();
+                _lastCount = 0;
                 _lastButtons = 0;
             }
         }
     }
 
-    private static bool ContactsEqual(GKTouchContact[] a, GKTouchContact[] b)
+    private static bool ContactsEqual(ReadOnlySpan<GKTouchContact> a, ReadOnlySpan<GKTouchContact> b)
     {
         if (a.Length != b.Length) return false;
         for (int i = 0; i < a.Length; i++)

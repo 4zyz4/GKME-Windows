@@ -29,6 +29,7 @@ internal sealed class PhoneDownlink
     /// <summary>An all-zero adaptive-trigger block: the "no effect" payload sent on
     /// teardown and mode switch so a latched effect does not survive.</summary>
     private static readonly byte[] ClearEffect = new byte[11];
+    private static readonly ByteString ClearEffectBytes = ByteString.CopyFrom(ClearEffect);
 
     private readonly Func<IMessage, Task> _send;
     private readonly Action _onAudioSendStart;
@@ -45,6 +46,8 @@ internal sealed class PhoneDownlink
     private volatile int _playerLed;
     private byte[]? _leftTriggerEffect;
     private byte[]? _rightTriggerEffect;
+    private ByteString _leftTriggerEffectBytes = ByteString.Empty;
+    private ByteString _rightTriggerEffectBytes = ByteString.Empty;
     private byte _leftTriggerRumble;
     private byte _rightTriggerRumble;
     private volatile bool _testToneEnabled;
@@ -114,8 +117,8 @@ internal sealed class PhoneDownlink
 
         var effects = new TriggerEffects
         {
-            LeftTriggerEffect = ByteString.CopyFrom(_leftTriggerEffect ?? Array.Empty<byte>()),
-            RightTriggerEffect = ByteString.CopyFrom(_rightTriggerEffect ?? Array.Empty<byte>()),
+            LeftTriggerEffect = _leftTriggerEffectBytes,
+            RightTriggerEffect = _rightTriggerEffectBytes,
         };
         if (_sendsTriggerRumble)
         {
@@ -129,8 +132,23 @@ internal sealed class PhoneDownlink
 
     // ----- adaptive triggers (DualSense) -----------------------------------
 
-    public void SetLeftTriggerEffect(byte[]? effect) => _leftTriggerEffect = effect;
-    public void SetRightTriggerEffect(byte[]? effect) => _rightTriggerEffect = effect;
+    public void SetLeftTriggerEffect(byte[]? effect)
+    {
+        // Build the immutable bytes first so a concurrent compact-frame reader
+        // never sees a newly present array paired with the previous payload.
+        _leftTriggerEffectBytes = effect is { Length: > 0 }
+            ? ByteString.CopyFrom(effect)
+            : ByteString.Empty;
+        _leftTriggerEffect = effect;
+    }
+
+    public void SetRightTriggerEffect(byte[]? effect)
+    {
+        _rightTriggerEffectBytes = effect is { Length: > 0 }
+            ? ByteString.CopyFrom(effect)
+            : ByteString.Empty;
+        _rightTriggerEffect = effect;
+    }
 
     /// <summary>Forwards the merged adaptive-trigger blocks. Always carries both
     /// sides (empty when a side has no effect), so the phone never keeps a stale half.</summary>
@@ -140,8 +158,8 @@ internal sealed class PhoneDownlink
         {
             TriggerEffects = new TriggerEffects
             {
-                LeftTriggerEffect = ByteString.CopyFrom(_leftTriggerEffect ?? Array.Empty<byte>()),
-                RightTriggerEffect = ByteString.CopyFrom(_rightTriggerEffect ?? Array.Empty<byte>()),
+                LeftTriggerEffect = _leftTriggerEffectBytes,
+                RightTriggerEffect = _rightTriggerEffectBytes,
             }
         });
     }
@@ -154,8 +172,8 @@ internal sealed class PhoneDownlink
         {
             TriggerEffects = new TriggerEffects
             {
-                LeftTriggerEffect = ByteString.CopyFrom(ClearEffect),
-                RightTriggerEffect = ByteString.CopyFrom(ClearEffect),
+                LeftTriggerEffect = ClearEffectBytes,
+                RightTriggerEffect = ClearEffectBytes,
             }
         });
     }
@@ -291,26 +309,32 @@ internal sealed class PhoneDownlink
                     $"[{tag}] stream opened: {sourceSampleRate}Hz {sourceChannels}ch {bitsPerSample}bit -> {PcmResampler.OutputChannels}ch @ {TargetSampleRate}Hz");
             }
 
-            var dst = PcmResampler.Resample(pcm, sourceSampleRate, TargetSampleRate, layout);
+            var dst = _resampleBuffer;
+            int dstLength = PcmResampler.ResampleInto(pcm, sourceSampleRate, TargetSampleRate, layout, ref dst);
+            _resampleBuffer = dst;
+            if (dstLength == 0 || dst == null) return;
 
             // Skip silent windows: the phone's native sender keeps the DualSense
             // endpoint fed with locally-generated silence, so forwarding silence
             // only floods the link and blocks the phone's receive thread.
-            if (layout == PcmSourceLayout.DualsenseFourChannel && PcmResampler.IsSilent(dst)) return;
+            if (layout == PcmSourceLayout.DualsenseFourChannel && PcmResampler.IsSilent(dst.AsSpan(0, dstLength)))
+                return;
 
-            Drain(dst);
+            Drain(dst, dstLength);
         }
         catch { }
     }
 
-    private void Drain(byte[] pcm)
+    private byte[]? _resampleBuffer;
+
+    private void Drain(byte[] pcm, int length)
     {
         if (!_audioFormatReady) return;
 
         int bytesPerFrame = _audioChannels * (_audioBitsPerSample / 8);
         if (bytesPerFrame <= 0) return;
 
-        int completeBytes = (pcm.Length / bytesPerFrame) * bytesPerFrame;
+        int completeBytes = (length / bytesPerFrame) * bytesPerFrame;
         if (completeBytes == 0) return;
 
         _onAudioSendStart?.Invoke();
@@ -319,16 +343,15 @@ internal sealed class PhoneDownlink
         for (int sent = 0; sent < completeBytes; sent += chunkBytes)
         {
             int n = Math.Min(chunkBytes, completeBytes - sent);
-            var bytes = new byte[n];
-            Buffer.BlockCopy(pcm, sent, bytes, 0, n);
-            _ = SendAudioFrame(bytes);
+            _ = SendAudioFrame(pcm, sent, n);
         }
     }
 
-    private Task SendAudioFrame(byte[] pcm)
+    private Task SendAudioFrame(byte[] pcm, int offset, int length)
     {
         try
         {
+            int bytesPerFrame = _audioChannels * (_audioBitsPerSample / 8);
             var frame = new ServerToClient
             {
                 AudioFrame = new AudioFrame
@@ -337,8 +360,8 @@ internal sealed class PhoneDownlink
                     Channels = _audioChannels,
                     BitsPerSample = _audioBitsPerSample,
                     FrameIndex = _audioFrameIndex++,
-                    SampleCount = (uint)(pcm.Length / (_audioChannels * (_audioBitsPerSample / 8))),
-                    Pcm = ByteString.CopyFrom(pcm),
+                    SampleCount = (uint)(length / bytesPerFrame),
+                    Pcm = ByteString.CopyFrom(pcm, offset, length),
                 }
             };
             return _send(frame);
@@ -359,6 +382,8 @@ internal sealed class PhoneDownlink
 
     public void ResetTriggerEffects()
     {
+        _leftTriggerEffectBytes = ByteString.Empty;
+        _rightTriggerEffectBytes = ByteString.Empty;
         _leftTriggerEffect = null;
         _rightTriggerEffect = null;
     }

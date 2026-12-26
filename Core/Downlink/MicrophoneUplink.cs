@@ -24,6 +24,9 @@ internal sealed class MicrophoneUplink
     private double _position;
     private long _inputBase;
     private short _previousSample;
+    // Reused across microphone windows so the 1 kHz input path does not
+    // allocate and throw away a PCM buffer for every packet.
+    private byte[] _pcm = Array.Empty<byte>();
 
     private int _sourceRate;
     private bool _started;
@@ -62,7 +65,9 @@ internal sealed class MicrophoneUplink
             int targetRate = _sink.SampleRateHz;
             double ratio = (double)targetRate / sampleRateHz;
             int maxOutput = (int)Math.Ceiling(sourceSamples * ratio) + 2;
-            var output = new short[maxOutput * targetChannels];
+            int outputBytes = maxOutput * targetChannels * 2;
+            if (_pcm.Length < outputBytes) _pcm = new byte[outputBytes];
+            byte[] pcmOut = _pcm;
             int outputCount = 0;
 
             long windowEnd = _inputBase + sourceSamples;
@@ -82,8 +87,14 @@ internal sealed class MicrophoneUplink
                     : a;
                 short value = (short)(a + (b - a) * frac);
 
-                int frameOffset = outputCount * targetChannels;
-                for (int c = 0; c < targetChannels; c++) output[frameOffset + c] = value;
+                byte lo = (byte)(value & 0xFF);
+                byte hi = (byte)((value >> 8) & 0xFF);
+                int frameOffset = outputCount * targetChannels * 2;
+                for (int c = 0; c < targetChannels; c++)
+                {
+                    pcmOut[frameOffset + c * 2] = lo;
+                    pcmOut[frameOffset + c * 2 + 1] = hi;
+                }
                 outputCount++;
 
                 _position += 1.0 / ratio;
@@ -95,14 +106,7 @@ internal sealed class MicrophoneUplink
 
             if (outputCount == 0 || !_sink.IsStreaming) return;
 
-            var bytes = new byte[outputCount * targetChannels * 2];
-            for (int i = 0; i < outputCount * targetChannels; i++)
-            {
-                short sample = output[i];
-                bytes[i * 2] = (byte)(sample & 0xFF);
-                bytes[i * 2 + 1] = (byte)((sample >> 8) & 0xFF);
-            }
-            _sink.Submit(bytes);
+            _sink.Submit(pcmOut.AsSpan(0, outputCount * targetChannels * 2));
         }
     }
 

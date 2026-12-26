@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using GamepadEmu.Protocol;
+using Google.Protobuf;
 
 namespace GKME.Core.Usb.Aoa;
 
@@ -65,33 +67,66 @@ public sealed class AoaConnection : IDisposable
         if (Volatile.Read(ref _closed) != 0) return Task.CompletedTask;
         if (payload.Length + 1 > MaxFrameBytes) return Task.CompletedTask;
 
-        var frame = new byte[5 + payload.Length];
-        int length = 1 + payload.Length;
-        frame[0] = (byte)(length >> 24);
-        frame[1] = (byte)(length >> 16);
-        frame[2] = (byte)(length >> 8);
-        frame[3] = (byte)length;
-        frame[4] = type;
-        Buffer.BlockCopy(payload, 0, frame, 5, payload.Length);
-
-        lock (_sendLock)
+        int length = 5 + payload.Length;
+        byte[] frame = ArrayPool<byte>.Shared.Rent(length);
+        try
         {
-            if (Volatile.Read(ref _closed) != 0) return Task.CompletedTask;
-            SendFrame(frame);
+            int bodyLength = 1 + payload.Length;
+            frame[0] = (byte)(bodyLength >> 24);
+            frame[1] = (byte)(bodyLength >> 16);
+            frame[2] = (byte)(bodyLength >> 8);
+            frame[3] = (byte)bodyLength;
+            frame[4] = type;
+            Buffer.BlockCopy(payload, 0, frame, 5, payload.Length);
+
+            lock (_sendLock)
+            {
+                if (Volatile.Read(ref _closed) == 0) SendFrame(frame, length);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(frame);
         }
         return Task.CompletedTask;
     }
 
-    private unsafe void SendFrame(byte[] frame)
+    /// <summary>Serialises <paramref name="message"/> directly into one pooled
+    /// stream frame, without the intermediate payload array.</summary>
+    public Task SendAsync(byte type, IMessage message)
+    {
+        if (Volatile.Read(ref _closed) != 0) return Task.CompletedTask;
+        if (message.CalculateSize() + 1 > MaxFrameBytes) return Task.CompletedTask;
+
+        byte[] frame;
+        int length;
+        try { frame = ProtoFrame.RentStream(type, message, out length); }
+        catch { return Task.CompletedTask; }
+
+        try
+        {
+            lock (_sendLock)
+            {
+                if (Volatile.Read(ref _closed) == 0) SendFrame(frame, length);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(frame);
+        }
+        return Task.CompletedTask;
+    }
+
+    private unsafe void SendFrame(byte[] frame, int length)
     {
         fixed (byte* p = frame)
         {
             int sent = 0;
             int stallRetries = 0;
-            while (sent < frame.Length)
+            while (sent < length)
             {
                 var result = LibUsb.libusb_bulk_transfer(
-                    _handle, _bulkOut, (IntPtr)(p + sent), frame.Length - sent, out var transferred, 1500);
+                    _handle, _bulkOut, (IntPtr)(p + sent), length - sent, out var transferred, 1500);
                 if (result != LibUsb.Success)
                 {
                     if (result == LibUsb.ErrorPipe && stallRetries++ < 50)

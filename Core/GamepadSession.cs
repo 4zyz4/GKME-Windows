@@ -41,7 +41,7 @@ public class GamepadSession : IDisposable
     // A queue (not a single overwritten slot) so that a fast press+release in
     // the same processing window is never collapsed to just the last state —
     // which would drop the press entirely.
-    private readonly System.Collections.Concurrent.ConcurrentQueue<GamepadInput> _inputQueue = new();
+    private readonly ConcurrentQueue<GamepadInput> _inputQueue = new();
 
     private volatile bool _switchingMode;
     // Tracks the background teardown of the controllers a previous switch
@@ -130,15 +130,15 @@ public class GamepadSession : IDisposable
 
     public void Start()
     {
-        _ = Task.Run(async () =>
+        // Dedicated high-priority reporting thread: input arrives at up to
+        // 1 kHz, so it must not wait behind thread-pool work.
+        var reportThread = new Thread(ReportLoop)
         {
-            try
-            {
-                await ReportLoop(_cts.Token);
-            }
-            catch (OperationCanceledException) { }
-            catch { }
-        });
+            IsBackground = true,
+            Name = "GKReport",
+            Priority = ThreadPriority.AboveNormal,
+        };
+        reportThread.Start();
         _ = Task.Run(async () =>
         {
             try
@@ -163,40 +163,47 @@ public class GamepadSession : IDisposable
     /// immediate report to the emulated controller with no rate limit.
     /// Also re-publishes the compact frame on each wake so the phone's feedback
     /// loop keeps running without a separate timer.</summary>
-    private async Task ReportLoop(CancellationToken ct)
+    private void ReportLoop()
     {
-        while (!ct.IsCancellationRequested && !_disposed)
+        try
         {
-            // Wait for an input packet or a periodic wake (vibration/telemetry).
-            // 500ms timeout keeps the compact frame + audio drain running at ~2 Hz
-            // when no input arrives, without fighting Windows timer throttling.
-            if (!_inputReceived.Wait(500, ct))
+            while (!_disposed)
             {
-                // Periodic wake — re-publish the compact frame + test-tone state.
-                if (_downlink.TestToneEnabled) _downlink.PublishTestToneState();
-                if (Controller != null) _downlink.PublishCompactFrame();
-                continue;
-            }
-
-            // Input arrived — drain ALL queued inputs immediately, in order,
-            // with no rate limit and no dropped transitions.
-            _inputReceived.Reset();
-            while (Controller != null && _inputQueue.TryDequeue(out var input))
-            {
-                try
+                // Wait for an input packet or a periodic wake (vibration/telemetry).
+                // 500ms timeout keeps the compact frame + audio drain running at ~2 Hz
+                // when no input arrives, without fighting Windows timer throttling.
+                if (!_inputReceived.Wait(500))
                 {
-                    _persona.WriteInput(input, _personaHost);
-                    SubmitMouseAndTouchpad(input);
-                    SubmitPrecisionTouchpad(input);
+                    if (_disposed) break;
+                    // Periodic wake — re-publish the compact frame + test-tone state.
+                    if (_downlink.TestToneEnabled) _downlink.PublishTestToneState();
+                    if (Controller != null) _downlink.PublishCompactFrame();
+                    continue;
                 }
-                catch { }
 
-                try { SubmitKeyboardInput(input); } catch { }
+                if (_disposed) break;
+                // Input arrived — drain ALL queued inputs immediately, in order,
+                // with no rate limit and no dropped transitions.
+                _inputReceived.Reset();
+                while (Controller != null && _inputQueue.TryDequeue(out var input))
+                {
+                    try
+                    {
+                        _persona.WriteInput(input, _personaHost);
+                        SubmitMouseAndTouchpad(input);
+                        SubmitPrecisionTouchpad(input);
+                    }
+                    catch { }
+
+                    try { SubmitKeyboardInput(input); } catch { }
+                }
+
+                // Re-publish the compact frame on every input wake.
+                if (Controller != null) _downlink.PublishCompactFrame();
             }
-
-            // Re-publish the compact frame on every input wake.
-            if (Controller != null) _downlink.PublishCompactFrame();
         }
+        catch (ObjectDisposedException) { }
+        catch { }
     }
 
     private async Task WatchdogLoop(CancellationToken ct)
@@ -404,20 +411,21 @@ public class GamepadSession : IDisposable
         byte? smallMotor = null;
         foreach (var (k, v) in e.Fields)
         {
-            var key = k.ToLowerInvariant();
-            if (key is "leftmotor" or "largemotor" or "leftactuator" or "leftlinear")
+            if (FieldIs(k, "leftmotor") || FieldIs(k, "largemotor")
+                || FieldIs(k, "leftactuator") || FieldIs(k, "leftlinear"))
                 largeMotor = Convert.ToByte(v);
-            else if (key is "rightmotor" or "smallmotor" or "rightactuator" or "rightlinear")
+            else if (FieldIs(k, "rightmotor") || FieldIs(k, "smallmotor")
+                || FieldIs(k, "rightactuator") || FieldIs(k, "rightlinear"))
                 smallMotor = Convert.ToByte(v);
-            else if (key is "lightbar" && v is byte[] rgb && rgb.Length >= 3)
+            else if (FieldIs(k, "lightbar") && v is byte[] rgb && rgb.Length >= 3)
                 newColor = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
-            else if (key is "playerindicator")
+            else if (FieldIs(k, "playerindicator"))
                 newPlayerLed = Convert.ToInt32(v);
-            else if (key is "validflag0")
+            else if (FieldIs(k, "validflag0"))
                 validFlag0 = Convert.ToInt32(v);
-            else if (key is "lefttriggereffect" && v is byte[] leftTriggerBytes && leftTriggerBytes.Length >= 11)
+            else if (FieldIs(k, "lefttriggereffect") && v is byte[] leftTriggerBytes && leftTriggerBytes.Length >= 11)
                 newLeftTriggerEffect = leftTriggerBytes;
-            else if (key is "righttriggereffect" && v is byte[] rightTriggerBytes && rightTriggerBytes.Length >= 11)
+            else if (FieldIs(k, "righttriggereffect") && v is byte[] rightTriggerBytes && rightTriggerBytes.Length >= 11)
                 newRightTriggerEffect = rightTriggerBytes;
         }
 
@@ -478,6 +486,9 @@ public class GamepadSession : IDisposable
 
     /// <summary>Output reports belong to the persona that owns the wire format;
     /// the session only routes the packet to it.</summary>
+    private static bool FieldIs(string key, string expected) =>
+        string.Equals(key, expected, StringComparison.OrdinalIgnoreCase);
+
     private void OnGkOutputReceived(GKController controller, GKOutputPacket packet)
     {
         _persona.DecodeOutput(controller, packet, _personaHost);
@@ -683,6 +694,7 @@ public class GamepadSession : IDisposable
         if (_disposed) return;
         _disposed = true;
         _cts.Cancel();
+        _inputReceived.Set();
         // Leave the shared merge first: the other phones keep their held keys,
         // buttons and contacts, and this phone's contribution is released.
         _virtualHid.UnregisterSource(_hidSource);
