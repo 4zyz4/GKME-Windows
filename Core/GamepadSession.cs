@@ -130,15 +130,15 @@ public class GamepadSession : IDisposable
 
     public void Start()
     {
-        // Dedicated high-priority reporting thread: input arrives at up to
-        // 1 kHz, so it must not wait behind thread-pool work.
-        var reportThread = new Thread(ReportLoop)
+        _ = Task.Run(async () =>
         {
-            IsBackground = true,
-            Name = "GKReport",
-            Priority = ThreadPriority.AboveNormal,
-        };
-        reportThread.Start();
+            try
+            {
+                await ReportLoop(_cts.Token);
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        });
         _ = Task.Run(async () =>
         {
             try
@@ -163,47 +163,40 @@ public class GamepadSession : IDisposable
     /// immediate report to the emulated controller with no rate limit.
     /// Also re-publishes the compact frame on each wake so the phone's feedback
     /// loop keeps running without a separate timer.</summary>
-    private void ReportLoop()
+    private async Task ReportLoop(CancellationToken ct)
     {
-        try
+        while (!ct.IsCancellationRequested && !_disposed)
         {
-            while (!_disposed)
+            // Wait for an input packet or a periodic wake (vibration/telemetry).
+            // 500ms timeout keeps the compact frame + audio drain running at ~2 Hz
+            // when no input arrives, without fighting Windows timer throttling.
+            if (!_inputReceived.Wait(500, ct))
             {
-                // Wait for an input packet or a periodic wake (vibration/telemetry).
-                // 500ms timeout keeps the compact frame + audio drain running at ~2 Hz
-                // when no input arrives, without fighting Windows timer throttling.
-                if (!_inputReceived.Wait(500))
-                {
-                    if (_disposed) break;
-                    // Periodic wake — re-publish the compact frame + test-tone state.
-                    if (_downlink.TestToneEnabled) _downlink.PublishTestToneState();
-                    if (Controller != null) _downlink.PublishCompactFrame();
-                    continue;
-                }
-
-                if (_disposed) break;
-                // Input arrived — drain ALL queued inputs immediately, in order,
-                // with no rate limit and no dropped transitions.
-                _inputReceived.Reset();
-                while (Controller != null && _inputQueue.TryDequeue(out var input))
-                {
-                    try
-                    {
-                        _persona.WriteInput(input, _personaHost);
-                        SubmitMouseAndTouchpad(input);
-                        SubmitPrecisionTouchpad(input);
-                    }
-                    catch { }
-
-                    try { SubmitKeyboardInput(input); } catch { }
-                }
-
-                // Re-publish the compact frame on every input wake.
+                // Periodic wake — re-publish the compact frame + test-tone state.
+                if (_downlink.TestToneEnabled) _downlink.PublishTestToneState();
                 if (Controller != null) _downlink.PublishCompactFrame();
+                continue;
             }
+
+            // Input arrived — drain ALL queued inputs immediately, in order,
+            // with no rate limit and no dropped transitions.
+            _inputReceived.Reset();
+            while (Controller != null && _inputQueue.TryDequeue(out var input))
+            {
+                try
+                {
+                    _persona.WriteInput(input, _personaHost);
+                    SubmitMouseAndTouchpad(input);
+                    SubmitPrecisionTouchpad(input);
+                }
+                catch { }
+
+                try { SubmitKeyboardInput(input); } catch { }
+            }
+
+            // Re-publish the compact frame on every input wake.
+            if (Controller != null) _downlink.PublishCompactFrame();
         }
-        catch (ObjectDisposedException) { }
-        catch { }
     }
 
     private async Task WatchdogLoop(CancellationToken ct)
