@@ -124,7 +124,13 @@ public class GamepadSession : IDisposable
         Mode = initialMode;
         _persona = PersonaCatalog.Create(initialMode);
         _personaHost = new PersonaHost(this);
-        _downlink = new PhoneDownlink(SendAsync, onAudioSendStart);
+        // BLE (Bluetooth GKME) has far less throughput than WiFi/USB/RFCOMM.
+        // Use the compact ADPCM profile: 8 kHz mono speaker + 2 kHz stereo
+        // voice coils in 40 ms self-contained frames (~6 KB/s).
+        _downlink = Device.IsBluetooth
+            ? new PhoneDownlink(SendAsync, onAudioSendStart, targetSampleRate: 8000,
+                maxAudioPacketBytes: 512, bleCompact: true)
+            : new PhoneDownlink(SendAsync, onAudioSendStart);
         _downlink.Configure(_persona.HasLed, _persona.SendsTriggerRumble);
     }
 

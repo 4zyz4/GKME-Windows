@@ -39,14 +39,18 @@ internal sealed class MicrophoneUplink
     public bool IsUsable =>
         _sink.Channels > 0 && _sink.SampleRateHz > 0 && _sink.BitsPerSample == 16;
 
-    /// <summary>Consumes one phone window. Interleaved 16-bit little-endian PCM;
-    /// only the first channel is used, so a future stereo phone capture still
-    /// arrives as a mono microphone.</summary>
+    /// <summary>Consumes one phone window. Interleaved 16-bit little-endian PCM
+    /// or signed 8-bit PCM (used on the bandwidth-constrained BLE link); only
+    /// the first channel is used, so a future stereo phone capture still arrives
+    /// as a mono microphone.</summary>
     public void Push(ReadOnlySpan<byte> pcm, int sampleRateHz, int channels, int bitsPerSample)
     {
-        if (!IsUsable || pcm.IsEmpty || sampleRateHz <= 0 || channels <= 0 || bitsPerSample != 16) return;
+        if (!IsUsable || pcm.IsEmpty || sampleRateHz <= 0 || channels <= 0 ||
+            (bitsPerSample != 16 && bitsPerSample != 8))
+            return;
 
-        int bytesPerFrame = channels * 2;
+        int bytesPerSample = bitsPerSample / 8;
+        int bytesPerFrame = channels * bytesPerSample;
         int sourceSamples = pcm.Length / bytesPerFrame;
         if (sourceSamples <= 0) return;
 
@@ -79,11 +83,13 @@ internal sealed class MicrophoneUplink
                 double frac = _position - sourceIndex;
                 short a = sourceIndex < _inputBase
                     ? _previousSample
-                    : ReadMono(pcm, bytesPerFrame, (int)(sourceIndex - _inputBase), channels);
+                    : ReadMono(pcm, bytesPerFrame, (int)(sourceIndex - _inputBase), channels,
+                        bytesPerSample);
                 // Until the next window arrives the newest sample is the best
                 // available right edge; holding it avoids inserting silence.
                 short b = sourceIndex + 1 < windowEnd
-                    ? ReadMono(pcm, bytesPerFrame, (int)(sourceIndex + 1 - _inputBase), channels)
+                    ? ReadMono(pcm, bytesPerFrame, (int)(sourceIndex + 1 - _inputBase), channels,
+                        bytesPerSample)
                     : a;
                 short value = (short)(a + (b - a) * frac);
 
@@ -101,7 +107,7 @@ internal sealed class MicrophoneUplink
                 if (outputCount >= maxOutput) break;
             }
 
-            _previousSample = ReadMono(pcm, bytesPerFrame, sourceSamples - 1, channels);
+            _previousSample = ReadMono(pcm, bytesPerFrame, sourceSamples - 1, channels, bytesPerSample);
             _inputBase = windowEnd;
 
             if (outputCount == 0 || !_sink.IsStreaming) return;
@@ -110,14 +116,23 @@ internal sealed class MicrophoneUplink
         }
     }
 
-    private static short ReadMono(ReadOnlySpan<byte> pcm, int bytesPerFrame, int frame, int channels)
+    private static short ReadMono(
+        ReadOnlySpan<byte> pcm, int bytesPerFrame, int frame, int channels, int bytesPerSample)
     {
         int offset = frame * bytesPerFrame;
         int sum = 0;
-        for (int c = 0; c < channels; c++)
+        if (bytesPerSample == 2)
         {
-            int o = offset + c * 2;
-            sum += (short)(pcm[o] | (pcm[o + 1] << 8));
+            for (int c = 0; c < channels; c++)
+            {
+                int o = offset + c * 2;
+                sum += (short)(pcm[o] | (pcm[o + 1] << 8));
+            }
+        }
+        else
+        {
+            for (int c = 0; c < channels; c++)
+                sum += (short)((sbyte)pcm[offset + c] << 8);
         }
         return (short)(sum / channels);
     }

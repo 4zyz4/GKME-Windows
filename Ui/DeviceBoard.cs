@@ -246,10 +246,10 @@ public sealed class DeviceBoard
 
         // The handshake may reveal a MAC that another (broadcast) card already
         // owns. Merge the manual card into the discovered one so a device is
-        // never listed twice. USB cards keep their own identity (adb serial)
-        // and must never be folded into a WiFi card.
+        // never listed twice. USB / AOA / Bluetooth cards keep their own
+        // endpoint identity and must never be folded into a WiFi card.
         var mac = device.MacAddress;
-        if (!device.IsUsb && !string.IsNullOrWhiteSpace(mac))
+        if (!device.IsUsb && !device.IsAoa && !device.IsBluetooth && !string.IsNullOrWhiteSpace(mac))
         {
             var other = Cards.FirstOrDefault(c => c != card && c.DeviceId == mac);
             if (other != null)

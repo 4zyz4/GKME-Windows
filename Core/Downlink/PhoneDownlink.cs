@@ -22,9 +22,13 @@ internal sealed class PhoneDownlink
     /// source rate avoids a lossy double resample (48k -> 44.1k on the PC, then
     /// 44.1k -> 48k on the phone), whose stateless per-window conversion injects a
     /// click at every buffer boundary (heard as noise on the voice coils).</summary>
-    private const int TargetSampleRate = 48000;
+    private readonly int TargetSampleRate;
 
-    private const int MaxAudioPacketBytes = 4096;
+    private readonly int MaxAudioPacketBytes;
+    private readonly bool _bleCompact;
+    private readonly BleAudioCodec? _bleEncoder;
+    private byte[] _bleAccum = new byte[BleAudioCodec.FrameSamples * BleAudioCodec.FrameBytesPerInputFrame * 2];
+    private int _bleAccumLength;
 
     /// <summary>An all-zero adaptive-trigger block: the "no effect" payload sent on
     /// teardown and mode switch so a latched effect does not survive.</summary>
@@ -59,10 +63,19 @@ internal sealed class PhoneDownlink
     private byte _audioChannels;
     private byte _audioBitsPerSample;
 
-    public PhoneDownlink(Func<IMessage, Task> send, Action onAudioSendStart)
+    public PhoneDownlink(
+        Func<IMessage, Task> send,
+        Action onAudioSendStart,
+        int targetSampleRate = 48000,
+        int maxAudioPacketBytes = 4096,
+        bool bleCompact = false)
     {
         _send = send;
         _onAudioSendStart = onAudioSendStart;
+        TargetSampleRate = targetSampleRate;
+        MaxAudioPacketBytes = maxAudioPacketBytes;
+        _bleCompact = bleCompact;
+        if (bleCompact) _bleEncoder = new BleAudioCodec();
     }
 
     /// <summary>Refreshes the emulated persona's feedback capabilities. Called once
@@ -320,12 +333,60 @@ internal sealed class PhoneDownlink
             if (layout == PcmSourceLayout.DualsenseFourChannel && PcmResampler.IsSilent(dst.AsSpan(0, dstLength)))
                 return;
 
-            Drain(dst, dstLength);
+            if (_bleCompact)
+                AppendBleCompact(dst.AsSpan(0, dstLength));
+            else
+                Drain(dst, dstLength);
         }
         catch { }
     }
 
     private byte[]? _resampleBuffer;
+
+    private void AppendBleCompact(ReadOnlySpan<byte> pcm)
+    {
+        int frameBytes = BleAudioCodec.FrameSamples * BleAudioCodec.FrameBytesPerInputFrame;
+        if (_bleAccum.Length < _bleAccumLength + pcm.Length)
+            Array.Resize(ref _bleAccum, Math.Max(frameBytes * 2, _bleAccumLength + pcm.Length));
+        pcm.CopyTo(_bleAccum.AsSpan(_bleAccumLength));
+        _bleAccumLength += pcm.Length;
+
+        while (_bleAccumLength >= frameBytes)
+        {
+            _onAudioSendStart?.Invoke();
+            var payload = _bleEncoder!.EncodeFrame(_bleAccum.AsSpan(0, frameBytes));
+            _ = SendBleAudioFrame(payload);
+            int leftover = _bleAccumLength - frameBytes;
+            if (leftover > 0)
+                Buffer.BlockCopy(_bleAccum, frameBytes, _bleAccum, 0, leftover);
+            _bleAccumLength = leftover;
+        }
+    }
+
+    private Task SendBleAudioFrame(byte[] payload)
+    {
+        try
+        {
+            var frame = new ServerToClient
+            {
+                AudioFrame = new AudioFrame
+                {
+                    Codec = BleAudioCodec.CodecId,
+                    SampleRateHz = BleAudioCodec.SpeakerSampleRate,
+                    Channels = BleAudioCodec.Channels,
+                    BitsPerSample = 4,
+                    FrameIndex = _audioFrameIndex++,
+                    SampleCount = BleAudioCodec.FrameSamples,
+                    Pcm = ByteString.CopyFrom(payload),
+                }
+            };
+            return _send(frame);
+        }
+        catch
+        {
+            return Task.CompletedTask;
+        }
+    }
 
     private void Drain(byte[] pcm, int length)
     {
@@ -407,5 +468,7 @@ internal sealed class PhoneDownlink
         _audioFrameIndex = 0;
         _testToneEnabled = false;
         _audioFormatReady = false;
+        _bleAccumLength = 0;
+        _bleEncoder?.Reset();
     }
 }

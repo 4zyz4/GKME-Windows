@@ -115,6 +115,13 @@
                         <TextBlock FontSize="12" Foreground="#9D9D9D" TextWrapping="Wrap"
                                    Text="{DynamicResource About_ConnectionWebDesc}" />
                     </StackPanel>
+                    <Border Height="1" Background="#3E3E3E" />
+                    <StackPanel Spacing="2" Margin="0,6">
+                        <TextBlock FontSize="14" FontWeight="SemiBold"
+                                   Text="{DynamicResource About_ConnectionBluetooth}" />
+                        <TextBlock FontSize="12" Foreground="#9D9D9D" TextWrapping="Wrap"
+                                   Text="{DynamicResource About_ConnectionBluetoothDesc}" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
 using GamepadEmu.Protocol;
+using GKME.Core.Bluetooth;
 using GKME.Core.Transport;
 using GKME.Core.Usb;
 using GKME.Core.Usb.Aoa;
@@ -49,6 +50,14 @@ public class NetworkService : IDisposable
     private readonly AoaManager _aoa = new();
     private readonly Dictionary<string, DiscoveredDevice> _aoaDiscovered = new();
     private Thread? _aoaScanThread;
+
+    // BLE discovery runs in parallel with WiFi/USB. Phones advertising the
+    // GKME GATT service are published as normal device cards and connected
+    // through BLE GATT; no pairing or classic inquiry is involved.
+    private readonly object _bluetoothLock = new();
+    private readonly Dictionary<string, DiscoveredDevice> _bluetoothDiscovered = new();
+    private Thread? _bluetoothScanThread;
+    private bool _bluetoothLoggedUnsupported;
     // adb holds the phone's USB interface while it runs (WinUSB on Windows,
     // a claimed usbfs interface on Linux). Pause our own ADB probe loop and
     // kill the server before an AOA handshake, otherwise libusb_open /
@@ -264,6 +273,10 @@ public class NetworkService : IDisposable
                 list.AddRange(_usbDiscovered.Values);
                 list.AddRange(_aoaDiscovered.Values);
             }
+            lock (_bluetoothLock)
+            {
+                list.AddRange(_bluetoothDiscovered.Values);
+            }
             return list;
         }
     }
@@ -325,7 +338,8 @@ public class NetworkService : IDisposable
 
         var key = GetSessionKey(address);
         if (_intake.TryGet(key, out var session) && session.IsConnected
-            && !session.Device.IsUsb && !session.Device.IsAoa && !session.Device.IsWeb)
+            && !session.Device.IsUsb && !session.Device.IsAoa
+            && !session.Device.IsWeb && !session.Device.IsBluetooth)
         {
             _udpSessions[address] = session;
             return session;
@@ -336,7 +350,7 @@ public class NetworkService : IDisposable
     private void DropUdpSessionCache(GamepadSession session)
     {
         var device = session.Device;
-        if (device.IsUsb || device.IsAoa || device.IsWeb) return;
+        if (device.IsUsb || device.IsAoa || device.IsWeb || device.IsBluetooth) return;
         ((ICollection<KeyValuePair<IPAddress, GamepadSession>>)_udpSessions)
             .Remove(new KeyValuePair<IPAddress, GamepadSession>(device.IpAddress, session));
     }
@@ -380,6 +394,28 @@ public class NetworkService : IDisposable
 
         StartUsbScan();
         StartAoaScan();
+        StartBluetoothScan();
+    }
+
+    private void StartBluetoothScan()
+    {
+        if (_bluetoothScanThread != null) return;
+        if (!BluetoothNative.IsSupported())
+        {
+            if (!_bluetoothLoggedUnsupported)
+            {
+                _bluetoothLoggedUnsupported = true;
+                Log.Info("Bluetooth: no Bluetooth radio available; Bluetooth GKME discovery disabled");
+            }
+            return;
+        }
+        _bluetoothScanThread = new Thread(BluetoothScanLoop)
+        {
+            IsBackground = true,
+            Name = "GkBluetoothScan",
+            Priority = ThreadPriority.BelowNormal,
+        };
+        _bluetoothScanThread.Start();
     }
 
     private void StartAoaScan()
@@ -606,6 +642,113 @@ public class NetworkService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Publishes nearby/remembered Bluetooth phones as device cards. An inquiry
+    /// is issued so a phone that just started its Bluetooth GKME service and
+    /// became discoverable is picked up automatically; while a Bluetooth
+    /// session is active the loop only refreshes the cached list to avoid
+    /// scan traffic disturbing the live BLE GATT link.
+    /// </summary>
+    private void BluetoothScanLoop()
+    {
+        // A single inquiry can occasionally come back empty (cold radio or
+        // just after a link closes). Require two consecutive misses before
+        // removing a card so the list does not flicker.
+        var missingScans = new Dictionary<string, int>(StringComparer.Ordinal);
+        while (!_stopped)
+        {
+            bool bluetoothActive = _intake.ActiveSessions.Any(s => s.Device.IsBluetooth);
+            try
+            {
+                var devices = BluetoothNative.Scan(issueInquiry: !bluetoothActive);
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var d in devices)
+                {
+                    var key = DeviceIdentity.BluetoothEndpointId(d.Address);
+                    seen.Add(key);
+                    missingScans.Remove(key);
+                    DiscoveredDevice? publish = null;
+                    DiscoveredDevice current;
+                    lock (_bluetoothLock)
+                    {
+                        if (!_bluetoothDiscovered.TryGetValue(key, out var dev))
+                        {
+                            dev = new DiscoveredDevice
+                            {
+                                DeviceName = d.DisplayName,
+                                MacAddress = "",
+                                IpAddress = IPAddress.None,
+                                IsBluetooth = true,
+                                BluetoothAddress = d.Address,
+                                BluetoothAddressType = d.BluetoothAddressType,
+                            };
+                            _bluetoothDiscovered[key] = dev;
+                            publish = dev;
+                        }
+                        else
+                        {
+                            dev.LastSeen = DateTime.UtcNow;
+                            if (!_intake.Contains(key) && string.IsNullOrWhiteSpace(dev.DeviceName)
+                                && !string.IsNullOrWhiteSpace(d.DisplayName))
+                                dev.DeviceName = d.DisplayName;
+                        }
+                        current = dev;
+                    }
+                    if (publish != null)
+                        OnDeviceDiscovered?.Invoke(publish);
+
+                    if (_intake.Contains(key))
+                        TryReattachBluetoothSession(key, current);
+                }
+
+                // Scanning is skipped while a BLE GATT session is active, so
+                // keep the card of an active session and still let the
+                // re-attach path find it after a dropped link.
+                List<(string Key, DiscoveredDevice Device)>? activeMissing = null;
+                List<DiscoveredDevice>? lost = null;
+                lock (_bluetoothLock)
+                {
+                    foreach (var pair in _bluetoothDiscovered.ToList())
+                    {
+                        if (seen.Contains(pair.Key)) continue;
+                        if (_intake.Contains(pair.Key))
+                        {
+                            missingScans.Remove(pair.Key);
+                            (activeMissing ??= new List<(string, DiscoveredDevice)>())
+                                .Add((pair.Key, pair.Value));
+                            continue;
+                        }
+                        missingScans.TryGetValue(pair.Key, out int misses);
+                        if (misses < 1)
+                        {
+                            missingScans[pair.Key] = misses + 1;
+                            continue;
+                        }
+                        missingScans.Remove(pair.Key);
+                        if (_bluetoothDiscovered.Remove(pair.Key, out var gone))
+                            (lost ??= new List<DiscoveredDevice>()).Add(gone);
+                    }
+                }
+                if (lost != null)
+                {
+                    foreach (var gone in lost)
+                        OnDeviceLost?.Invoke(gone);
+                }
+                if (activeMissing != null)
+                {
+                    foreach (var (key, current) in activeMissing)
+                        TryReattachBluetoothSession(key, current);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"Bluetooth scan failed: {ex.Message}");
+            }
+
+            Thread.Sleep(bluetoothActive ? 2000 : 1500);
+        }
+    }
+
     private static bool LooksLikeNonPhone(string? product)
     {
         if (string.IsNullOrWhiteSpace(product)) return false;
@@ -642,6 +785,11 @@ public class NetworkService : IDisposable
         {
             try { _aoaScanThread.Join(2500); } catch { }
             _aoaScanThread = null;
+        }
+        if (_bluetoothScanThread != null)
+        {
+            try { _bluetoothScanThread.Join(4000); } catch { }
+            _bluetoothScanThread = null;
         }
         _usbScanPausedForAoa = false;
     }
@@ -840,6 +988,7 @@ public class NetworkService : IDisposable
     {
         if (device.IsAoa) return await ConnectAoaAsync(device);
         if (device.IsUsb) return await ConnectUsbAsync(device, connectTimeoutMs);
+        if (device.IsBluetooth) return await ConnectBluetoothAsync(device);
 
         // The intake performs the reboot check, serialises connects, reuses a
         // live session, drains retired ones, registers and starts.
@@ -906,6 +1055,55 @@ public class NetworkService : IDisposable
         if (session == null)
             Log.Warn($"connect (usb) failed -> {device.AdbSerial}");
         return session;
+    }
+
+    /// <summary>
+    /// Connects to a phone over BLE GATT. The phone must be running its
+    /// Bluetooth → Connect GKME service advertising the GKME GATT service; no
+    /// system pairing is required, and the GATT byte stream carries the same
+    /// protobuf framing as USB/AOA.
+    /// </summary>
+    private async Task<GamepadSession?> ConnectBluetoothAsync(DiscoveredDevice device)
+    {
+        if (device.BluetoothAddress == 0) return null;
+        var transport = new BluetoothSessionTransport(device);
+        Log.Info($"connect (bluetooth) -> {device.Identity.EndpointLabel} '{device.DeviceName}'");
+        var session = await _intake.ConnectAsync(device, transport).ConfigureAwait(false);
+        if (session != null)
+            Log.Info($"connected -> {device.Identity.EndpointLabel}");
+        else
+            Log.Warn($"connect (bluetooth) failed -> {device.Identity.EndpointLabel} " +
+                     "(check that the phone started Bluetooth → Connect GKME and is still discoverable)");
+        return session;
+    }
+
+    /// <summary>
+    /// Re-attaches a dropped Bluetooth GATT link on the same session without
+    /// recreating the virtual controller, once the phone's service is reachable
+    /// again.
+    /// </summary>
+    private void TryReattachBluetoothSession(string key, DiscoveredDevice device)
+    {
+        _ = Task.Run(async () =>
+        {
+            using var reservation = _intake.TryReserve(key);
+            if (reservation == null) return;
+
+            if (!_intake.TryGet(key, out var session) || !session.IsConnected) return;
+            if (_intake.GetTransport(session) is not BluetoothSessionTransport { IsLinkUp: false } transport) return;
+
+            try
+            {
+                if (!await transport.AttachAsync(session).ConfigureAwait(false)) return;
+                if (!_intake.IsCurrent(session))
+                {
+                    transport.Detach();
+                    return;
+                }
+                await session.SendServerHelloAsync().ConfigureAwait(false);
+            }
+            catch { }
+        });
     }
 
     /// <summary>
@@ -1058,6 +1256,7 @@ public class NetworkService : IDisposable
         StopDiscovery();
         DisconnectAll();
         _discovered.Clear();
+        lock (_bluetoothLock) _bluetoothDiscovered.Clear();
         StartDiscovery();
     }
 

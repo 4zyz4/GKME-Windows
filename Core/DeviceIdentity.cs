@@ -1,4 +1,5 @@
 using System.Net;
+using GKME.Core.Bluetooth;
 
 namespace GKME.Core;
 
@@ -29,6 +30,8 @@ public readonly record struct DeviceIdentity(
     public static string UsbEndpointId(string serial) => $"usb:{serial}";
     public static string AoaEndpointId(string portKey) => $"aoa:{portKey}";
     public static string WebEndpointId(string clientId) => $"web:{clientId}";
+    public static string BluetoothEndpointId(ulong address) =>
+        $"bt:{BluetoothNative.FormatAddress(address)}";
 
     /// <summary>Endpoint id of a UDP-connected phone, as inbound packets spell it
     /// (routing must agree with the ledger, so both call this).</summary>
@@ -51,6 +54,14 @@ public readonly record struct DeviceIdentity(
                 ? $"port {device.AoaPortKey}"
                 : device.AoaProduct!;
             return new(id, id, $"AOA · {name}", $"AOA:{name}");
+        }
+
+        if (device.IsBluetooth)
+        {
+            var id = BluetoothEndpointId(device.BluetoothAddress);
+            var address = BluetoothNative.FormatAddress(device.BluetoothAddress);
+            var name = string.IsNullOrWhiteSpace(device.DeviceName) ? address : device.DeviceName;
+            return new(id, id, $"Bluetooth · {address}", $"BT:{name}");
         }
 
         if (device.IsUsb)

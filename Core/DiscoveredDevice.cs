@@ -21,6 +21,16 @@ public class DiscoveredDevice
     /// client id.</summary>
     public bool IsWeb { get; init; }
 
+    /// <summary>True when this device is discovered over BLE and reached through
+    /// the GKME GATT service (same protobuf framing as USB).</summary>
+    public bool IsBluetooth { get; init; }
+
+    /// <summary>BLE device address for <see cref="IsBluetooth"/> devices.</summary>
+    public ulong BluetoothAddress { get; init; }
+
+    /// <summary>BLE address type (0 = public, 1 = random) used to open the GATT connection.</summary>
+    public int BluetoothAddressType { get; init; }
+
     /// <summary>adb device serial; stable identity for a USB device.</summary>
     public string? AdbSerial { get; init; }
 

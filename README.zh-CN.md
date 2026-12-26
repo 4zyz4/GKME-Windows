@@ -21,7 +21,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey.svg" alt="Platforms"/>
 </p>
 
-把 Android 手机变成电脑上的虚拟游戏手柄 —— 也可以是虚拟键盘和鼠标。电脑端通过 WiFi 局域网、USB 直连或网页手柄接收手机发来的按键、摇杆、陀螺仪与触摸数据，再以虚拟 USB 设备的形式交给系统，游戏和软件看到的就是一台真实的 DualShock 4、DualSense、Xbox 或 Switch 手柄。
+把 Android 手机变成电脑上的虚拟游戏手柄 —— 也可以是虚拟键盘和鼠标。电脑端通过 WiFi 局域网、USB 直连、蓝牙（连接 GKME）或网页手柄接收手机发来的按键、摇杆、陀螺仪与触摸数据，再以虚拟 USB 设备的形式交给系统，游戏和软件看到的就是一台真实的 DualShock 4、DualSense、Xbox 或 Switch 手柄。
 
 - 💬 软件 QQ 群：**639317971**
 - 📱 手机端：[GKME](https://github.com/4zyz4/GKME)
@@ -85,6 +85,7 @@
 | **WiFi 局域网** | 自动发现或手动输入 IP，UDP + Protobuf 通信，断线自动重连 |
 | **USB（ADB）** | 通过 `adb forward` 直连，无需局域网、延迟更低；优先使用已在运行的 adb，其次 `PATH` / Android SDK，最后回退到随程序附带的 `platform-tools` |
 | **USB（AOA）** | 免 adb、免 USB 调试的直连方式。电脑把手机切换为 Android Open Accessory 模式，通过配件的批量端点传输；未暴露 ADB 接口的手机会出现 AOA 卡片而不是 ADB 卡片。Windows 首次 AOA 连接会提示为该手机安装 WinUSB 驱动（与 Zadig 相同的机制）；Linux 无需安装任何驱动，AppImage 会随包附带 libusb |
+| **蓝牙（连接 GKME）** | 手机与被控端 GKME 通过 BLE GATT 直连（手柄、键鼠、精确触摸板、震动、LED 支持；音频与麦克风在 BLE 下大幅降采样且为尽力而为）。手机端选择「蓝牙 → 连接 GKME」并启动服务后广播可连接的 BLE GKME 服务，被控端无需配对、无需经典蓝牙即可发现并显示蓝牙卡片（Windows 与 Linux/BlueZ 支持） |
 | **网页手柄** | 内置 HTTP + WebSocket 服务（默认端口 `37285`），托管 [GKME-Web](https://github.com/4zyz4/GKME-Web)，手机浏览器打开地址或扫码即可当手柄用，无需安装客户端；可一键开启内置自签名 HTTPS，这是浏览器开放陀螺仪 / 加速度计（体感）的前提 |
 | **手动连接** | 直接输入手机 IP 连接；广播与握手携带设备标识（MAC / adb serial），便于区分多台设备 |
 | **多端点合并** | 同一台手机经多个网卡被扫到时合并为一张设备卡片，展开卡片即可逐个 IP 连接 |
@@ -130,13 +131,13 @@
 
 ## 工作原理
 
-1. 电脑端启动后监听 UDP `37284`，广播携带 `GKME|` 前缀与设备标识，手机回应后出现在设备列表里；USB 发现同时跑两条路径：`adb devices` + `adb forward` 生成 ADB 卡片，libusb 枚举 MTP 手机生成 AOA 卡片；
-2. 连接时按接入方式建立会话：WiFi 走 UDP，USB 走 adb 转发端口或 AOA 配件的批量端点，网页手柄走同源 WebSocket `/ws`；
+1. 电脑端启动后监听 UDP `37284`，广播携带 `GKME|` 前缀与设备标识，手机回应后出现在设备列表里；USB 发现同时跑两条路径：`adb devices` + `adb forward` 生成 ADB 卡片，libusb 枚举 MTP 手机生成 AOA 卡片；蓝牙发现只扫描 BLE 广播中的 GKME 服务 UUID，手机端启动「连接 GKME」服务后即生成 Bluetooth 卡片，无需配对、无需经典蓝牙可被发现，也不受 300 秒可被发现窗口限制；
+2. 连接时按接入方式建立会话：WiFi 走 UDP，USB 走 adb 转发端口或 AOA 配件的批量端点，蓝牙走 BLE GATT 字节流（TX Notify / RX Write，与 USB 相同的 `[4 字节长度][1 字节类型][protobuf]` 分帧），网页手柄走同源 WebSocket `/ws`；
 3. 手机持续上传 `GamepadInput`（按键、摇杆、扳机、触摸、鼠标、键盘、姿态、电量），电脑端按所选型号把输入打包成对应的 USB HID 报文；
 4. 报文经 USB/IP 交给 `usbip-win2` 虚拟主机控制器（Windows）或内核 `vhci_hcd`（Linux），设备被枚举成一棵真实的 USB 设备树；
 5. 系统下发的输出报文（震动、灯色、扳机效果、音频）由电脑端解析成 `Vibration`、`LedState`、`TriggerEffects`、`HdRumble`、`AudioFrame`、`TestTone` 等消息回传给手机执行。
 
-协议定义在 [`proto/gamepad_state.proto`](proto/gamepad_state.proto)，与手机端、网页端共用；传输层只在 WiFi / USB / WebSocket 之间替换分帧方式。
+协议定义在 [`proto/gamepad_state.proto`](proto/gamepad_state.proto)，与手机端、网页端共用；传输层只在 WiFi / USB / 蓝牙 / WebSocket 之间替换分帧方式。
 
 ---
 
@@ -181,6 +182,14 @@ USB 模式还同时提供 Android Open Accessory 方式，不需要 USB 调试�
 电脑端会发送标准的 AOA `GET_PROTOCOL → SEND_STRING → START` 握手，手机重新枚举为配件；GKME 用 USB 端口路径作为设备标识，因此卡片和会话在切换前后保持不变。Windows 下如果手机当前由 WPD/MTP/ADB 驱动占用，GKME 会提示通过 libwdi 为该手机安装 WinUSB 驱动。Linux 下不需要安装驱动：GKME 以 root 身份运行（AppImage 会自动通过 `pkexec` 提权），libusb 直接通过 `/dev/bus/usb` 访问手机；占用接口的内核驱动（串口、网络共享等）会在 claim 前自动分离，并在释放后恢复；AOA 控制握手走 EP0，即使桌面 MTP 服务仍占着接口也能完成。AppImage 会随包附带 `libusb-1.0.so.0`；直接运行发布目录时，需安装发行版的 libusb 运行时（Debian/Ubuntu `libusb-1.0-0`，Fedora `libusb1`，Arch `libusb`）。USB 调试开启时，adb 服务通常占着手机的 USB 接口；GKME 会在 AOA 握手前暂停自己的 ADB 发现并停止 adb，释放接口，AOA 会话结束后再恢复 ADB 发现。GKME 不会修改手机的 USB 调试开关。AOA 与 ADB 是同一根数据线上的两种链路：启动一种会断开另一种，使用 AOA 后拔插一次数据线即可回到 MTP/文件传输。驱动的自动安装仅在 Windows x64 提供。
 
 如果电脑端出现 `bulk OUT failed: LIBUSB_ERROR_TIMEOUT` 并提示没有收到数据，说明手机端应用没有打开配件：请安装最新的 Android APK，先打开 GKME 并启动 USB 模式，再在电脑端点击 AOA 卡片；MIUI / HyperOS 还需允许 GKME 自启动和后台运行。电脑端会先等待手机主动发来的 `Hello`，再发送 `ServerHello`，因此缺少手机端应用时会立即暴露，而不是让 USB 端点一直阻塞。
+
+### 蓝牙模式（连接 GKME）
+
+不需要数据线或局域网，手机和被控端 GKME 通过 BLE GATT 直连（支持 Windows 与带 BlueZ 的 Linux），支持震动、LED、精确触摸板；音频与麦克风在 BLE 下为紧凑的尽力而为流（下行 40 ms IMA-ADPCM：8 kHz 单声道扬声器 + 2 kHz 立体声音圈，约 6.5 KB/s；上行 4 kHz 8-bit，约 4.5 KB/s；输入合包且上限 60 Hz）：
+
+1. 在手机端打开 GKME，连接方式选择 **蓝牙**，在「蓝牙传输方式」中选择 **连接 GKME**，点击 **启动服务**。无需系统「可被发现」弹窗或配对，手机会广播可连接的 BLE GKME GATT 服务；
+2. 被控端 GKME 会自动发现这台手机并在设备列表中出现 **Bluetooth** 卡片，直接点击 **连接** 即可；
+3. 若连接失败，请确认手机端 GKME 正在蓝牙「连接 GKME」模式下运行、距离足够近，Linux 端还需确认 BlueZ 正在运行。
 
 ### 网页手柄
 
@@ -246,6 +255,10 @@ GKME-Windows/
 - Linux：`clang`、`zlib1g-dev`（AppImage 使用 `ThirdParty/libusb` 内置的 libusb；ARM64 交叉构建另需 `aarch64-linux-gnu-objcopy`）
 - 构建 Linux 产物必须在 Linux 上执行，NativeAOT 不支持跨平台编译
 
+### 在 Visual Studio 中调试
+
+用 Visual Studio 打开仓库根目录下的 **`GKME.sln`**（不要用「打开文件夹」方式，文件夹视图不会把 SDK 风格的 C# 工程作为可启动的调试目标加载），确认启动项目为 **GKME** 后按 F5 即可调试运行。Debug 配置使用普通托管构建，不会触发 NativeAOT 发布；程序清单要求管理员权限，启动时 Windows 会弹出提权确认。
+
 ### 直接发布
 
 同一个工程文件按 RID 派生目标框架与全部平台相关输入，一条命令对应一个平台：
@@ -304,7 +317,7 @@ USB 模式会回退到应用旁边附带的 adb，因此不需要 Android SDK。
 | Windows | Windows 10 / 11，x64 或 ARM64；运行需管理员权限 |
 | Linux | 主线内核（4.x+）且提供 `vhci_hcd`；运行需 root 权限 |
 | 运行时 | 无需安装 .NET（NativeAOT 自包含单文件） |
-| 手机端 | Android 8.0（API 26）及以上；USB（ADB）模式需开启 USB 调试，AOA 模式需在手机端 GKME 启动 USB（AOA）服务 |
+| 手机端 | Android 8.0（API 26）及以上；USB（ADB）模式需开启 USB 调试，AOA 模式需在手机端 GKME 启动 USB（AOA）服务；蓝牙模式需手机支持 BLE 外设/广播并在 GKME 中选择「蓝牙 → 连接 GKME」，被控端支持 Windows 或带 BlueZ 的 Linux |
 | 网页手柄 | 支持 WebSocket 与 ES Modules 的现代移动浏览器，与电脑在同一局域网 |
 | 构建 | .NET 10 SDK + C/C++ 工具链；Windows 安装包需 Inno Setup 7 |
 

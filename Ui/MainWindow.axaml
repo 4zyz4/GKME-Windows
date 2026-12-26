@@ -226,6 +226,8 @@
                                    FontSize="13" Foreground="#C8C8C8" TextWrapping="Wrap" />
                         <TextBlock Text="{DynamicResource Empty_Web}"
                                    FontSize="13" Foreground="#C8C8C8" TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource Empty_Bluetooth}"
+                                   FontSize="13" Foreground="#C8C8C8" TextWrapping="Wrap" />
                     </StackPanel>
                 </StackPanel>
             </Grid>

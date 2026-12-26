@@ -8,6 +8,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using GKME.Core;
+using GKME.Core.Bluetooth;
 using GKME.Core.Usb.Aoa;
 using GKME.Localization;
 using GKMD.Internal.Usbip;
@@ -162,7 +163,7 @@ public partial class MainWindow : Window
             if (ok)
             {
                 _vm.SetStatus("Status_Ready");
-                await Task.Delay(600);
+                 await Task.Delay(600);
                 Interlocked.Exchange(ref _aoaDriverPromptShown, 0);
                 dlg.Close();
             }

@@ -21,7 +21,7 @@ public sealed class UsbSessionTransport : ISessionTransport
     private readonly int _connectTimeoutMs;
     private readonly object _sync = new();
 
-    private UsbConnection? _conn;
+    private FramedStreamConnection? _conn;
     private int _forwardPort;
     private int _detached;
 
@@ -40,7 +40,7 @@ public sealed class UsbSessionTransport : ISessionTransport
 
     public Task SendAsync(IMessage message)
     {
-        UsbConnection? conn;
+        FramedStreamConnection? conn;
         lock (_sync) conn = _conn;
         return conn == null
             ? Task.CompletedTask
@@ -60,7 +60,7 @@ public sealed class UsbSessionTransport : ISessionTransport
         if (localPort == null) return false;
 
         TcpClient? client = null;
-        UsbConnection? created = null;
+        FramedStreamConnection? created = null;
         try
         {
             client = new TcpClient();
@@ -76,7 +76,7 @@ public sealed class UsbSessionTransport : ISessionTransport
             await connectTask.ConfigureAwait(false);
             client.NoDelay = true;
 
-            created = new UsbConnection(client);
+            created = new FramedStreamConnection(client.GetStream(), client);
             var link = created;
             link.OnClientToServer += session.HandleClientToServer;
             link.OnGamepadInput += session.ReportGamepadInput;
@@ -120,7 +120,7 @@ public sealed class UsbSessionTransport : ISessionTransport
     {
         if (Interlocked.Exchange(ref _detached, 1) != 0) return;
 
-        UsbConnection? conn;
+        FramedStreamConnection? conn;
         int port;
         lock (_sync)
         {
@@ -137,9 +137,9 @@ public sealed class UsbSessionTransport : ISessionTransport
     /// <summary>The link dropped on its own (phone gone, service restarted).
     /// Forget the socket and its port forward but keep the transport usable, so
     /// the session can be re-attached when the device comes back.</summary>
-    private void OnLinkClosed(UsbConnection conn)
+    private void OnLinkClosed(FramedStreamConnection conn)
     {
-        UsbConnection? toDispose = null;
+        FramedStreamConnection? toDispose = null;
         int port;
         lock (_sync)
         {

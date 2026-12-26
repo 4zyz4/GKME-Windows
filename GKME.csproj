@@ -8,13 +8,19 @@
        is used (win-x64, win-arm64, linux-x64 or linux-arm64). -->
   <PropertyGroup>
     <GkmeRuntimeIdentifier Condition="'$(GkmeRuntimeIdentifier)' == '' and '$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</GkmeRuntimeIdentifier>
-    <GkmeRuntimeIdentifier Condition="'$(GkmeRuntimeIdentifier)' == ''">$([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)</GkmeRuntimeIdentifier>
+    <!-- 使用 SDK 提供的 NETCoreSdkRuntimeIdentifier，而不是
+         RuntimeInformation.RuntimeIdentifier：后者仅存在于 .NET (Core)
+         运行时，Visual Studio 的 MSBuild（.NET Framework）评估工程文件会
+         报 MSB4186 并导致工程无法加载。 -->
+    <GkmeRuntimeIdentifier Condition="'$(GkmeRuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</GkmeRuntimeIdentifier>
     <GkmeIsWindows Condition="$(GkmeRuntimeIdentifier.StartsWith('win'))">true</GkmeIsWindows>
     <GkmeIsWindows Condition="'$(GkmeIsWindows)' == ''">false</GkmeIsWindows>
 
-    <!-- net10.0-windows on Windows (Win32 interop, registry, setupapi), the
-         plain net10.0 TFM on Linux (same GKMD sources, vhci_hcd backend). -->
-    <TargetFramework Condition="'$(TargetFramework)' == '' and '$(GkmeIsWindows)' == 'true'">net10.0-windows</TargetFramework>
+    <!-- Latest Windows SDK projection supported by the .NET 10 SDK (26100,
+         Windows 11 24H2) on Windows for the BLE GATT/advertisement APIs, plus
+         Win32 interop, registry and setupapi; the plain net10.0 TFM on Linux
+         (same GKMD sources, vhci_hcd backend). -->
+    <TargetFramework Condition="'$(TargetFramework)' == '' and '$(GkmeIsWindows)' == 'true'">net10.0-windows10.0.26100.0</TargetFramework>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0</TargetFramework>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(GkmeRuntimeIdentifier)</RuntimeIdentifier>
 

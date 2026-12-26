@@ -1,23 +1,26 @@
+using System;
 using System.Buffers;
-using System.Net.Sockets;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using GamepadEmu.Protocol;
 using Google.Protobuf;
 
-namespace GKME.Core.Usb;
+namespace GKME.Core.Transport;
 
 /// <summary>
-/// One TCP link to the phone over an adb-forwarded port. Reuses the existing
-/// protobuf messages, framed for the stream transport as:
+/// One byte-stream link carrying the existing protobuf protocol, framed as
 /// <c>[4-byte big-endian length][1-byte type][protobuf payload]</c> where the
 /// length counts the type byte plus the payload. This mirrors the phone's
-/// <c>UsbService</c> framing exactly.
+/// <c>FramedStreamConnection</c> (USB/AOA/Bluetooth) exactly, so TCP sockets,
+/// USB bulk streams and Bluetooth BLE GATT streams all share the same framing.
 /// </summary>
-public sealed class UsbConnection : IDisposable
+public sealed class FramedStreamConnection : IDisposable
 {
     private const int MaxFrameBytes = 16 * 1024 * 1024;
 
-    private readonly TcpClient _client;
-    private readonly NetworkStream _stream;
+    private readonly Stream _stream;
+    private readonly IDisposable? _owner;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly CancellationTokenSource _cts = new();
     private readonly byte[] _sendHeader = new byte[5];
@@ -29,10 +32,10 @@ public sealed class UsbConnection : IDisposable
     public event Action<GamepadInput>? OnGamepadInput;
     public event Action? OnClosed;
 
-    public UsbConnection(TcpClient client)
+    public FramedStreamConnection(Stream stream, IDisposable? owner = null)
     {
-        _client = client;
-        _stream = client.GetStream();
+        _stream = stream;
+        _owner = owner;
     }
 
     public Task StartReceiveLoopAsync() => Task.Run(ReceiveLoopAsync);
@@ -169,7 +172,7 @@ public sealed class UsbConnection : IDisposable
     {
         try { _cts.Cancel(); } catch { }
         try { _stream.Dispose(); } catch { }
-        try { _client.Dispose(); } catch { }
+        try { _owner?.Dispose(); } catch { }
         try { _sendLock.Dispose(); } catch { }
         try { _cts.Dispose(); } catch { }
     }
