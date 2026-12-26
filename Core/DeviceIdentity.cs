@@ -53,7 +53,7 @@ public readonly record struct DeviceIdentity(
             var name = string.IsNullOrWhiteSpace(device.AoaProduct)
                 ? $"port {device.AoaPortKey}"
                 : device.AoaProduct!;
-            return new(id, id, $"AOA · {name}", $"AOA:{name}");
+            return new(id, id, device.AoaPortKey ?? "", $"AOA:{name}");
         }
 
         if (device.IsBluetooth)
@@ -61,13 +61,13 @@ public readonly record struct DeviceIdentity(
             var id = BluetoothEndpointId(device.BluetoothAddress);
             var address = BluetoothNative.FormatAddress(device.BluetoothAddress);
             var name = string.IsNullOrWhiteSpace(device.DeviceName) ? address : device.DeviceName;
-            return new(id, id, $"Bluetooth · {address}", $"BT:{name}");
+            return new(id, id, address, $"BT:{name}");
         }
 
         if (device.IsUsb)
         {
             var id = UsbEndpointId(device.AdbSerial ?? "");
-            return new(id, id, $"USB {device.AdbSerial}", $"USB:{device.AdbSerial}");
+            return new(id, id, device.AdbSerial ?? "", $"USB:{device.AdbSerial}");
         }
 
         // WiFi: the endpoint is the ip:port the phone's UDP socket reaches the PC
