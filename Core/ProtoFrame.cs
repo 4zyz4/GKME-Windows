@@ -20,8 +20,9 @@ internal static class ProtoFrame
         byte[] buffer = ArrayPool<byte>.Shared.Rent(length);
         try
         {
+            WriteMessageAtStart(message, buffer, payloadSize);
+            if (payloadSize > 0) Array.Copy(buffer, 0, buffer, 1, payloadSize);
             buffer[0] = type;
-            WriteMessage(message, buffer, 1, payloadSize);
             return buffer;
         }
         catch
@@ -41,12 +42,13 @@ internal static class ProtoFrame
         byte[] buffer = ArrayPool<byte>.Shared.Rent(length);
         try
         {
+            WriteMessageAtStart(message, buffer, payloadSize);
+            if (payloadSize > 0) Array.Copy(buffer, 0, buffer, 5, payloadSize);
             buffer[0] = (byte)(frameLength >> 24);
             buffer[1] = (byte)(frameLength >> 16);
             buffer[2] = (byte)(frameLength >> 8);
             buffer[3] = (byte)frameLength;
             buffer[4] = type;
-            WriteMessage(message, buffer, 5, payloadSize);
             return buffer;
         }
         catch
@@ -56,11 +58,13 @@ internal static class ProtoFrame
         }
     }
 
-    private static void WriteMessage(IMessage message, byte[] buffer, int offset, int size)
+    private static void WriteMessageAtStart(IMessage message, byte[] buffer, int size)
     {
         if (size <= 0) return;
-        using var output = new CodedOutputStream(buffer, offset, size);
+        // Google.Protobuf only exposes the flat-array CodedOutputStream
+        // constructor without an offset, so write at index 0 and shift the
+        // payload right to make room for the wire prefix.
+        using var output = new CodedOutputStream(buffer);
         message.WriteTo(output);
-        output.CheckNoSpaceLeft();
     }
 }
