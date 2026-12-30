@@ -291,9 +291,64 @@ begin
   PageCreated := True;
 end;
 
+function EscapePowerShellSingleQuotes(const S: String): String;
+var
+  I: Integer;
+  Ch: String;
+begin
+  Result := '';
+  for I := 1 to Length(S) do
+  begin
+    Ch := Copy(S, I, 1);
+    if Ch = #39 then
+      Result := Result + #39#39
+    else
+      Result := Result + Ch;
+  end;
+end;
+
+// Older GKME builds left their bundled adb server running after exit. When
+// GKME ran elevated that adb.exe is elevated too, so Inno's Restart Manager
+// (CloseApplications) cannot close it and setup stalls on the locked
+// platform-tools files. Stop only adb processes whose executable lives under
+// the install directory, leaving a user's own Android SDK adb alone.
+procedure KillBundledAdb;
+var
+  Script, AdbRoot: String;
+  ResultCode: Integer;
+begin
+  if DirExists(ExpandConstant('{app}\platform-tools')) or
+     DirExists(ExpandConstant('{app}\adb')) then
+  begin
+    AdbRoot := EscapePowerShellSingleQuotes(ExpandConstant('{app}'));
+    Script := '$d = ' + #39 + AdbRoot + #39 + '; ' +
+              'Get-Process -Name adb -ErrorAction SilentlyContinue | ' +
+              'Where-Object { try { $_.Path.StartsWith($d, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false } } | ' +
+              'Stop-Process -Force -ErrorAction SilentlyContinue; ' +
+              'Start-Sleep -Milliseconds 300';
+
+    Exec('powershell.exe',
+         '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;
+
 procedure InitializeWizard;
 begin
+  KillBundledAdb;
   CreateInfoPage;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  KillBundledAdb;
+  Result := '';
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  KillBundledAdb;
+  Result := True;
 end;
 
 function InitializeSetup: Boolean;

@@ -29,6 +29,7 @@ public partial class App : Application
     private MainViewModel? _vm;
     private Window? _mainWindow;
     private bool _showingWindow;
+    private int _shutdownResources;
     private NativeMenuItem? _trayShowItem;
     private NativeMenuItem? _trayExitItem;
 
@@ -88,6 +89,8 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            desktop.Exit += (_, _) => ShutdownResources();
+
             if (IsPortInUse(NetworkService.Port))
             {
                 ShowDuplicateWarning();
@@ -393,11 +396,22 @@ public partial class App : Application
         catch { }
     }
 
-    private async Task SafeExitAsync()
+    /// <summary>Releases the embedded web host and network service exactly
+    /// once. Runs from the desktop lifetime's Exit event so normal shutdown,
+    /// tray exit and fatal-error shutdown all stop the adb server this app
+    /// started before the process goes away.</summary>
+    private void ShutdownResources()
     {
+        if (Interlocked.Exchange(ref _shutdownResources, 1) != 0) return;
+
         try { _webHost?.Dispose(); } catch { }
         _webHost = null;
+        try { _service?.Dispose(); } catch { }
+        _service = null;
+    }
 
+    private async Task SafeExitAsync()
+    {
         if (_mainWindow is MainWindow mw)
         {
             await mw.SafeCloseAsync();

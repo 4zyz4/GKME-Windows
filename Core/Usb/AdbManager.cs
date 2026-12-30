@@ -31,6 +31,9 @@ public sealed class AdbManager : IDisposable
 
     private readonly object _runLock = new();
     private bool _serverEnsured;
+    private bool _ownsServer;
+    private bool _stoppedServer;
+    private volatile bool _disposed;
     private bool _missingLogged;
     private bool _availableLogged;
 
@@ -170,18 +173,24 @@ public sealed class AdbManager : IDisposable
     /// cannot be launched (e.g. missing USB driver / DLLs).</summary>
     public bool EnsureServer()
     {
-        if (!Available) return false;
+        if (_disposed || !Available) return false;
         if (_serverEnsured) return true;
 
         bool wasRunning = IsServerRunning();
-        UsingRunningServer = wasRunning;
-        if (wasRunning)
+        if (wasRunning && !_stoppedServer)
         {
+            UsingRunningServer = true;
+            _ownsServer = false;
             _serverEnsured = true;
             return true;
         }
 
-        var (exit, _, stderr) = Run("start-server");
+        // Either no server was running, or we stopped the previous one (for
+        // AOA) and the current one was started by our own adb commands. In
+        // both cases this process is responsible for stopping it on exit.
+        UsingRunningServer = false;
+        _ownsServer = true;
+        var (exit, _, stderr) = RunCore("start-server");
         if (exit != 0)
         {
             LastError = string.IsNullOrWhiteSpace(stderr) ? "adb start-server 失败" : stderr.Trim();
@@ -203,20 +212,13 @@ public sealed class AdbManager : IDisposable
         if (!Available) return;
         try
         {
-            Run("kill-server");
+            RunCore("kill-server");
+            _stoppedServer = true;
             // kill-server returns before the adb process has necessarily
             // released its WinUSB handles. Give the USB stack a moment so the
             // very next libusb_open does not race the teardown and fail with
             // LIBUSB_ERROR_ACCESS.
-            for (int i = 0; i < 20; i++)
-            {
-                try
-                {
-                    if (Process.GetProcessesByName("adb").Length == 0) break;
-                }
-                catch { break; }
-                Thread.Sleep(100);
-            }
+            WaitForServerExit();
             Thread.Sleep(300);
             Log.Info("adb server stopped so AOA can open the phone's USB interface");
         }
@@ -228,6 +230,20 @@ public sealed class AdbManager : IDisposable
         {
             _serverEnsured = false;
             UsingRunningServer = false;
+            _ownsServer = false;
+        }
+    }
+
+    private static void WaitForServerExit()
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            try
+            {
+                if (Process.GetProcessesByName("adb").Length == 0) break;
+            }
+            catch { break; }
+            Thread.Sleep(100);
         }
     }
 
@@ -245,8 +261,9 @@ public sealed class AdbManager : IDisposable
     {
         var result = new List<AdbDeviceInfo>();
         if (!Available) return result;
+        if (!EnsureServer()) return result;
 
-        var (exit, stdout, _) = Run("devices", "-l");
+        var (exit, stdout, _) = RunCore("devices", "-l");
         if (exit != 0) return result;
 
         bool started = false;
@@ -390,6 +407,16 @@ public sealed class AdbManager : IDisposable
     private (int exit, string stdout, string stderr) Run(params string[] args)
     {
         if (!Available) return (-1, "", "adb not available");
+        if (_disposed) return (-1, "", "adb manager disposed");
+        // Any adb client command can silently auto-start the server, so make
+        // sure ownership is recorded before the first command reaches adb.
+        if (!EnsureServer()) return (-1, "", LastError ?? "adb server unavailable");
+        return RunCore(args);
+    }
+
+    private (int exit, string stdout, string stderr) RunCore(params string[] args)
+    {
+        if (!Available) return (-1, "", "adb not available");
         lock (_runLock)
         {
             try
@@ -428,6 +455,31 @@ public sealed class AdbManager : IDisposable
 
     public void Dispose()
     {
-        // Do not kill the shared adb server: other tools may be using it.
+        if (_disposed) return;
+        bool shouldStop = _ownsServer && !UsingRunningServer && Available;
+        _disposed = true;
+        if (!shouldStop) return;
+
+        // A server this app launched (including one auto-started after an AOA
+        // stop) must not outlive the app: an elevated adb.exe cannot be closed
+        // by the installer's Restart Manager, which leaves upgrades stuck on
+        // the locked platform-tools files. A server that was already running
+        // before GKME started is shared with other tools and is left alone.
+        try
+        {
+            RunCore("kill-server");
+            WaitForServerExit();
+            Log.Info("adb server stopped on app exit");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"adb shutdown failed: {ex.Message}");
+        }
+        finally
+        {
+            _serverEnsured = false;
+            UsingRunningServer = false;
+            _ownsServer = false;
+        }
     }
 }
