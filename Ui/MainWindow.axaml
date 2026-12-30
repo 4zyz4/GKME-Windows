@@ -61,6 +61,22 @@
             <Setter Property="Background" Value="#E0553A" />
         </Style>
 
+        <Style Selector="Button.help">
+            <Setter Property="Background" Value="#3C3C3C" />
+            <Setter Property="Foreground" Value="#E0E0E0" />
+            <Setter Property="BorderBrush" Value="#555555" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="13" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Button.help:pointerover">
+            <Setter Property="Background" Value="#4A4A4A" />
+            <Setter Property="BorderBrush" Value="#0E639C" />
+        </Style>
+
         <Style Selector="TextBox.input">
             <Setter Property="Background" Value="#3C3C3C" />
             <Setter Property="Foreground" Value="#E0E0E0" />
@@ -314,6 +330,11 @@
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
+                                    <Button Content="?" Width="26" Height="26" Margin="4,0,0,0"
+                                            FontSize="13" FontWeight="SemiBold"
+                                            Classes="help"
+                                            ToolTip.Tip="{DynamicResource ModeHelp_Tooltip}"
+                                            Click="OnModeHelpClick" />
                                     <Button Content="{DynamicResource Disconnect}" MinWidth="50" Height="28" Margin="6,0,0,0"
                                             Classes="danger"
                                             Click="OnCardDisconnectClick" />

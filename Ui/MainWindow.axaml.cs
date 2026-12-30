@@ -453,6 +453,12 @@ public partial class MainWindow : Window
         await _vm.SetModeAsync(card, option.Mode);
     }
 
+    private async void OnModeHelpClick(object? sender, RoutedEventArgs e)
+    {
+        var dialog = new ModeHelpDialog();
+        await dialog.ShowDialog(this);
+    }
+
     private async void OnAboutClick(object? sender, RoutedEventArgs e)
     {
         var dialog = new AboutDialog();
