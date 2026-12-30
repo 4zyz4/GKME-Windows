@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private int _rebootPromptShown;
     private int _usbipInstallPromptShown;
     private int _aoaDriverPromptShown;
+    private ModeHelpDialog? _modeHelpDialog;
 
     public static Window? Instance => _instance;
 
@@ -455,8 +456,22 @@ public partial class MainWindow : Window
 
     private async void OnModeHelpClick(object? sender, RoutedEventArgs e)
     {
+        if (_modeHelpDialog != null) return;
+
         var dialog = new ModeHelpDialog();
-        await dialog.ShowDialog(this);
+        _modeHelpDialog = dialog;
+        try
+        {
+            await dialog.ShowDialog(this);
+            // The modal restores focus to the "?" button when it closes.
+            // If Enter/Space auto-repeat is still active, that would
+            // immediately reopen the dialog; park focus on a neutral root.
+            RootLayout.Focus();
+        }
+        finally
+        {
+            _modeHelpDialog = null;
+        }
     }
 
     private async void OnAboutClick(object? sender, RoutedEventArgs e)
