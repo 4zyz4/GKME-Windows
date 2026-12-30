@@ -1,7 +1,6 @@
 using System;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 using Avalonia.Media;
 using GKME.Core;
 using GKME.Localization;
@@ -55,8 +54,6 @@ public partial class ModeHelpDialog : Window
 
     private void OnClosed(object? sender, EventArgs e) =>
         Localizer.Instance.LanguageChanged -= OnLanguageChanged;
-
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
     private void BuildContent()
     {

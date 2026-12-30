@@ -6,28 +6,12 @@
         WindowStartupLocation="CenterOwner"
         Background="#1E1E1E"
         Foreground="#E0E0E0">
-    <Window.Styles>
-        <Style Selector="Button.close">
-            <Setter Property="Background" Value="#3A3A3A" />
-            <Setter Property="Foreground" Value="#E0E0E0" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="16,6" />
-        </Style>
-        <Style Selector="Button.close:pointerover">
-            <Setter Property="Background" Value="#4A4A4A" />
-        </Style>
-    </Window.Styles>
-
     <DockPanel Margin="24">
         <StackPanel DockPanel.Dock="Top" Spacing="8">
             <TextBlock Text="{DynamicResource ModeHelp_Title}" FontSize="20" FontWeight="SemiBold" />
             <TextBlock Text="{DynamicResource ModeHelp_Intro}" FontSize="12" Foreground="#9D9D9D"
                        TextWrapping="Wrap" LineHeight="18" />
         </StackPanel>
-
-        <Button DockPanel.Dock="Bottom" Classes="close" HorizontalAlignment="Right" Margin="0,16,0,0"
-                Content="{DynamicResource Close}" Click="OnCloseClick" />
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                       Margin="0,16,0,0">
