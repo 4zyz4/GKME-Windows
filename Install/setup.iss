@@ -335,7 +335,9 @@ end;
 
 procedure InitializeWizard;
 begin
-  KillBundledAdb;
+  // Do not call KillBundledAdb here: {app} is not initialized yet during
+  // InitializeWizard, and expanding it raises a runtime error. It runs in
+  // PrepareToInstall instead, once the user has chosen the install directory.
   CreateInfoPage;
 end;
 
