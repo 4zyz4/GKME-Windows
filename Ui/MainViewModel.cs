@@ -26,6 +26,7 @@ public class MainViewModel : INotifyPropertyChanged
     private string? _statusKey = "Status_Ready";
     private object[] _statusArgs = System.Array.Empty<object>();
     private bool _driverOk;
+    private int _refreshing;
     private string _manualIp = "";
     private string _webError = "";
 
@@ -291,13 +292,26 @@ public class MainViewModel : INotifyPropertyChanged
 
     public Task SetModeAsync(DeviceCardViewModel card, ControllerMode mode) => _board.SetModeAsync(card, mode);
 
-    public void Refresh()
+    public async Task RefreshAsync()
     {
         if (_network == null) return;
-        SetStatus("Status_Refreshing");
-        _network.Refresh();
-        _board.Refresh();
-        SetStatus("Status_Scanning");
+        // Ignore repeat clicks while the previous refresh is still tearing down
+        // discovery threads and sessions.
+        if (Interlocked.Exchange(ref _refreshing, 1) != 0) return;
+        try
+        {
+            SetStatus("Status_Refreshing");
+            // StopDiscovery joins scanner threads and DisconnectAll tears down
+            // sessions; both can block for seconds, so keep them off the UI
+            // thread or the window freezes.
+            await Task.Run(() => _network.Refresh());
+            _board.Refresh();
+            SetStatus("Status_Scanning");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _refreshing, 0);
+        }
     }
 
     public async Task ConnectByIpAsync()

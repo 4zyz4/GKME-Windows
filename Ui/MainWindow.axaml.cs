@@ -403,9 +403,9 @@ public partial class MainWindow : Window
         await _vm.ConnectByIpAsync();
     }
 
-    private void OnMenuRefreshClick(object? sender, RoutedEventArgs e)
+    private async void OnMenuRefreshClick(object? sender, RoutedEventArgs e)
     {
-        _vm.Refresh();
+        await _vm.RefreshAsync();
     }
 
     private async void OnMenuDisconnectAllClick(object? sender, RoutedEventArgs e)
@@ -441,9 +441,9 @@ public partial class MainWindow : Window
             await _vm.DisconnectEndpointAsync(ep);
     }
 
-    private void OnRefreshClick(object? sender, RoutedEventArgs e)
+    private async void OnRefreshClick(object? sender, RoutedEventArgs e)
     {
-        _vm.Refresh();
+        await _vm.RefreshAsync();
     }
 
     private async void OnModeChanged(object? sender, SelectionChangedEventArgs e)
